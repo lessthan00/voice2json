@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语记 Voice2JSON</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo" src="icon.png" alt="">
+      <div><h1>语记 <span>Voice2JSON</span></h1><p>本地离线 · 中文转写 · 输出 AI 友好的 JSON</p></div>
+    </div>
+    <div class="top-actions">
+      <div id="modelPill" class="pill checking"><i></i><span>检查模型…</span></div>
+      <button id="aboutBtn" class="icon-btn" title="关于">?</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card queue-card">
+      <div class="card-head">
+        <div class="head-title"><h2>文件队列</h2><span id="queueMeta" class="meta">0 个文件</span></div>
+        <div class="head-actions">
+          <button id="addFilesBtn" class="btn ghost">＋ 添加文件</button>
+          <button id="addFolderBtn" class="btn ghost">文件夹</button>
+          <button id="clearBtn" class="btn ghost subtle">清空</button>
+        </div>
+      </div>
+      <div id="dropzone" class="dropzone">
+        <div class="drop-inner">
+          <div class="drop-icon">↑</div>
+          <h3>把音频 / 视频拖到这里</h3>
+          <p>支持 mp3 · m4a · wav · flac · mp4 · mov，可批量</p>
+          <button id="pickBtn" class="btn primary small">选择文件</button>
+        </div>
+      </div>
+      <div id="filesWrap" class="files-wrap hidden"><div id="files" class="files"></div></div>
+    </section>
+
+    <aside class="side">
+      <section class="card settings-card">
+        <h2>转写设置</h2>
+        <div class="settings-scroll">
+          <label class="field-label">识别模型</label>
+          <select id="modelSelect" class="select"></select>
+          <p id="modelHint" class="hint"></p>
+          <button id="modelDownloadBtn" class="link">下载 / 更新模型</button>
+          <div class="hr"></div>
+          <span class="field-label">输出格式</span>
+          <div class="chips">
+            <label class="chip"><input type="checkbox" id="fmtJson" checked><span>JSON</span></label>
+            <label class="chip"><input type="checkbox" id="fmtTxt"><span>TXT</span></label>
+            <label class="chip"><input type="checkbox" id="fmtSrt"><span>SRT</span></label>
+          </div>
+          <label class="field-label">输出目录</label>
+          <div class="path-row">
+            <input id="outDir" class="input mono" readonly placeholder="与源文件同目录">
+            <button id="browseBtn" class="btn ghost icon-only">…</button>
+          </div>
+          <div class="hr"></div>
+          <div class="row-between"><span class="field-label no-margin">CPU 线程</span>
+            <input id="threadsInput" class="input number" type="number" min="1" max="16" value="4"></div>
+          <label class="switch"><input type="checkbox" id="punctInput" checked><span>标点恢复（推荐）</span></label>
+          <label class="switch"><input type="checkbox" id="openAfterInput"><span>完成后打开输出目录</span></label>
+        </div>
+        <div class="settings-foot">
+          <button id="startBtn" class="btn primary big">开始转写</button>
+          <button id="cancelBtn" class="btn danger big hidden">取消当前任务</button>
+        </div>
+      </section>
+      <section id="decoderCard" class="card decoder hidden">
+        <div class="decoder-icon">FF</div>
+        <div class="decoder-text"><b>需要下载解码器</b><p>FFmpeg 约 37MB，自动多源下载</p></div>
+        <button id="decoderBtn" class="btn primary small">下载</button>
+      </section>
+    </aside>
+  </main>
+
+  <section class="card console-card">
+    <div class="console-head">
+      <div class="tabs"><button class="tab active" data-tab="log">运行日志</button><button class="tab" data-tab="preview">JSON 预览</button></div>
+      <div class="console-status"><span id="statusText">就绪</span><div class="overall"><i id="bar"></i></div></div>
+    </div>
+    <div class="console-body">
+      <pre id="log" class="pane"></pre>
+      <pre id="preview" class="pane hidden">完成一个文件后，这里显示 JSON。</pre>
+    </div>
+  </section>
+</div>
+
+<div id="dropOverlay" class="drop-overlay hidden"><div>松开以添加文件</div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="modal" class="modal hidden"><div class="modal-card">
+  <h3 id="modalTitle"></h3><div id="modalBody" class="modal-body"></div><div id="modalActions" class="modal-actions"></div>
+</div></div>
+
+<script src="app.js"></script>
+</body>
+</html>

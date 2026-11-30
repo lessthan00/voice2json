@@ -1,9 +1,4 @@
-"""PyInstaller 打包入口。
-
-- 无参数：启动图形界面；
-- `Voice2JSON.exe transcribe ...` / `models` / `doctor`：附加到父控制台执行 CLI；
-- `--selftest <音频> <输出json>`：无界面自检（用于打包后验证引擎与模型）。
-"""
+"""PyInstaller 入口：GUI（WebView2）/ CLI / --selftest。"""
 
 from __future__ import annotations
 
@@ -13,6 +8,14 @@ import traceback
 from pathlib import Path
 
 CLI_COMMANDS = {"transcribe", "t", "models", "doctor", "--version", "--help", "-h"}
+
+
+def _crashes(text: str) -> None:
+    try:
+        base = Path(sys.executable).resolve().parent
+        (base / "crash.log").write_text(text, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _attach_console() -> None:
@@ -44,8 +47,7 @@ def _selftest(argv: list[str]) -> int:
     except Exception:  # noqa: BLE001
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
-            output.with_suffix(".error.txt").write_text(
-                traceback.format_exc(), encoding="utf-8")
+            output.with_suffix(".error.txt").write_text(traceback.format_exc(), encoding="utf-8")
         except OSError:
             pass
         return 1
@@ -61,10 +63,16 @@ def main() -> int:
 
         return cli_main(argv)
 
-    from voice2json.gui.app import main as gui_main
+    from voice2json.webui.app import main as gui_main
 
     return gui_main()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except BaseException:  # noqa: BLE001
+        _crashes(traceback.format_exc())
+        raise

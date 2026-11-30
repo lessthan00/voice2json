@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from .paths import is_frozen, resource_dir
+from .paths import app_home, is_frozen, resource_dir
 
 SAMPLE_RATE = 16000
 
@@ -61,7 +61,7 @@ def find_ffmpeg() -> str | None:
     env = os.environ.get("VOICE2JSON_FFMPEG", "").strip()
     if env and Path(env).is_file():
         return env
-    roots = [resource_dir()]
+    roots = [app_home() / "bin", resource_dir()]
     if is_frozen():
         roots.append(Path(sys.executable).resolve().parent)
         roots.append(Path(sys.executable).resolve().parent / "ffmpeg")
@@ -77,7 +77,7 @@ def find_ffprobe() -> str | None:
     env = os.environ.get("VOICE2JSON_FFPROBE", "").strip()
     if env and Path(env).is_file():
         return env
-    roots = [resource_dir()]
+    roots = [app_home() / "bin", resource_dir()]
     if is_frozen():
         roots.append(Path(sys.executable).resolve().parent)
         roots.append(Path(sys.executable).resolve().parent / "ffmpeg")

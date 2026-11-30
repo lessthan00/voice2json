@@ -9,6 +9,7 @@
 | 1 | 2026-11-30 19:35 | `round-1` | 核心引擎 / JSON / CLI / 桌面界面 |
 | 2 | 2026-11-30 19:47 | `round-2` | 打包 exe / 发布目录 |
 | 3 | 2026-11-30 19:55 | `round-3` | JSON Schema / 示例 / 发布校验 |
+| 4 | 2026-11-30 21:15 | `round-4` | WebView2 界面 / FFmpeg 按需下载 |
 
 ## 2026-11-30 19:20 · 第 0 轮：立项与环境勘察
 
@@ -120,3 +121,37 @@
 - 仅 CPU 推理；4GB 内存机器建议关闭其他程序。
 
 **产出提交**：`docs: 补充 JSON Schema、示例与发布校验`（标签 `round-3`）。
+
+
+## 2026-11-30 21:15 · 第 4 轮：WebView2 界面 + FFmpeg 按需下载
+
+**目标**：继续压缩安装包体积（上一版 zip 99MB）。
+
+**方案**
+
+- 界面从 Qt 换成 **WebView2（pywebview + HTML/CSS/JS）**，去掉 74MB 的 PySide6。
+- **不内置 FFmpeg**：首次使用时从清华/阿里云/中科大/PyPI 四个源下载 imageio-ffmpeg
+  轮子（约 37MB），解出单文件 ffmpeg.exe。
+- 模型仍走 hf-mirror + HuggingFace 双源。
+- 默认输出改为“与源文件同目录”，更直观，也避开受控文件夹写权限问题。
+
+**踩坑与解决**
+
+1. pywebview 的 `js_api` 会递归序列化对象的公开属性，`self.window` 深入 .NET 对象导致
+   窗口卡死。解决：内部属性改私有，并对 window/store 设置 `_serializable = False`。
+2. PyInstaller 冻结后 `pythonnet` 报
+   `Failed to resolve Python.Runtime.Loader.Initialize`。
+   根因不是 pythonnet，而是程序位于 `Desktop\DSH` 时 .NET 将程序集判定为“远程来源”
+   （0x80131515）。解决：发布包附带 `Voice2JSON.exe.config`，启用
+   `loadFromRemoteSources`。
+3. 中文文件名在 zip 中乱码：改用 Python `zipfile` 写 UTF-8 文件名标志。
+
+**验证**
+
+- 打包体积：目录 88MB、zip 35MB（较 Qt 版 263MB/99MB 显著下降）。
+- 打包态 WebView2 启动、26 个 API 可调用、拖拽就绪。
+- 中文样本 5.61s → 2 段 31 字，识别 0.9s。
+- 移除 PATH 中的 ffmpeg 后，多源下载成功并解出 101MB 的 `ffmpeg.exe`。
+- 12 项测试通过。
+
+**产出提交**：`feat(webui): WebView2 界面与 FFmpeg 按需下载`（标签 `round-4`）。

@@ -1,56 +1,62 @@
-# 发布说明 v1.0.0
+# 发布说明 v1.3.0
 
 ## 构建信息
 
 | 项 | 值 |
 |---|---|
-| 版本 | 1.0.0 |
-| 构建时间 | 2026-11-30 19:50（Asia/Shanghai） |
+| 版本 | 1.3.0 |
+| 构建时间 | 2026-11-30 21:15（Asia/Shanghai） |
 | 平台 | Windows 11 x64 |
-| Python | 3.12.13 |
-| PySide6 | 6.12.0（Essentials） |
-| sherpa-onnx | 2.0.1 |
-| FFmpeg | 9.1 essentials（内置 ffmpeg.exe，105MB） |
-| 打包方式 | PyInstaller 6.22.3，onedir |
+| 界面 | WebView2（pywebview 6 / pythonnet） |
+| 引擎 | sherpa-onnx 2.0.1 + Paraformer-large |
+| 打包 | PyInstaller 6.22.3，onedir |
+| FFmpeg | 不内置，首次按需多源下载（约 37MB） |
 
-## 产物
+## 体积
 
-| 路径 | 大小 | 说明 |
-|---|---|---|
-| `dist\Voice2JSON\` | 263 MB | 免安装目录，可直接复制运行 |
-| `dist\Voice2JSON-1.0.0-win64.zip` | 98 MB | 压缩包，UTF-8 文件名 |
+| 路径 | 大小 |
+|---|---|
+| `dist\Voice2JSON\` | 约 88 MB |
+| `dist\Voice2JSON-1.3.0-win64.zip` | 约 35 MB |
+| 首次运行额外下载 | 模型约 540MB + FFmpeg 约 37MB |
 
 ## 验收记录
 
 ```bat
-:: 1. 环境与模型
 Voice2JSON.exe doctor
-
-:: 2. 引擎自检（打包态，含内置 ffmpeg / onnxruntime）
-Voice2JSON.exe --selftest 测试.wav 输出.json
-
-:: 3. 三种容器格式
-Voice2JSON.exe --selftest 测试.wav  out1.json
-Voice2JSON.exe --selftest 测试.m4a  out2.json
-Voice2JSON.exe --selftest 测试.mp4  out3.json
+Voice2JSON.exe --selftest 测试.wav out.json
 ```
 
+- 打包态 WebView2 窗口可启动，26 个 JS API 方法可用。
+- 中文样本（5.61s）：2 段 31 字，识别 0.9s，批处理 5.3s（含模型加载）。
+- 默认输出到源文件目录；JSON 写入成功。
+- FFmpeg 多源下载在移除 PATH 后验证通过（101MB ffmpeg.exe 解出并 `-version` 正常）。
 - 单元 + 集成测试：12 passed。
-- 5.6 秒中文样本：2 段、31 字，处理 0.8–1.2 秒（RTF ≈ 0.15–0.21）。
-- GUI 在 125% 缩放（1493×1072）下布局完整；exe 版本信息为 1.0.0.0。
 
-## 校验下载
+## 关键修复
+
+`pythonnet` 在打包态需要 `Voice2JSON.exe.config`：
+
+```xml
+<runtime><loadFromRemoteSources enabled="true" /></runtime>
+```
+
+否则在“远程/云路径”下会报 `Failed to resolve Python.Runtime.Loader.Initialize`。
+发布 zip 已包含该文件，必须与 exe 同目录。
+
+## 校验
 
 在 `dist` 目录执行：
 
 ```bat
-certutil -hashfile Voice2JSON-1.0.0-win64.zip SHA256
+certutil -hashfile Voice2JSON-1.3.0-win64.zip SHA256
 ```
 
-哈希值同时保存在 `dist\SHA256SUMS.txt`（压缩包之外）。
+哈希同时写入 `dist\SHA256SUMS.txt`（压缩包之外）。
 
 ## 已知限制
 
-- 不含麦克风实时录音；只处理已有音频/视频文件。
+- 不含麦克风实时录音。
 - 不做说话人分离（按需求）。
-- 仅 CPU 推理，不依赖 CUDA；长录音建议 8GB 内存以上。
+- 仅 CPU 推理；长录音建议 8GB 内存。
+- 需要 Edge WebView2 Runtime（Win11 自带）。

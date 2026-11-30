@@ -1,186 +1,149 @@
 # 语记 Voice2JSON
 
-> 本地离线的中文语音转文字软件：把录音/视频转成 **结构清晰、AI 友好的 JSON**。
-> 不联云、不上传、不做说话人分离；Windows 11 上双击即用，可打包成 exe 迁移到其他电脑。
+> 本地离线的中文语音转文字软件：WebView2 界面，把录音/视频转成 **AI 友好的 JSON**。
+> 不联云、不上传、不做说话人分离；Windows 11 双击即用，可打包迁移。
 
 ![界面截图](docs/screens/home.png)
 
-## 它解决什么问题
+## 特性
 
-把一段会议录音、课程录像或访谈丢进来，得到一份机器和 AI 都好读的结果：
+- **本地离线**：sherpa-onnx + Paraformer-large，纯 CPU，不依赖显卡/CUDA。
+- **WebView2 界面**：HTML/CSS/JS，现代轻量；安装包仅 **约 88MB（zip 35MB）**。
+- **AI 友好 JSON**：稳定的 `schema` / `text` / `segments` / `stats`，段落带秒级时间戳。
+- **中文标点**：Silero VAD 切句 + CT-Transformer 标点恢复。
+- **按需下载**：模型（约 540MB）与 FFmpeg（约 37MB）首次使用时下载，支持国内/海外多源。
+- **批量/拖拽**：mp3、m4a、wav、flac、mp4、mov 等；可同时导出 JSON/TXT/SRT。
+- **可迁移**：PyInstaller 免安装目录，复制到另一台 Win11 即可运行。
 
-- **JSON 为主**：稳定的 `schema` / `segments` / `text` / `stats` 字段，带秒级时间戳，直接喂给大模型做摘要、检索、校对；
-- **中文优先**：Paraformer-large 中文模型 + CT-Transformer 标点恢复，输出带标点的自然段落；
-- **本地离线**：纯 CPU（onnxruntime），不需要显卡、不需要联网；模型只下载一次；
-- **不做说话人分离**：按需求只输出连续文本，但用 VAD 的自然停顿切成便于阅读的段落；
-- **可迁移**：PyInstaller 打包成免安装目录，复制到另一台 Win11 电脑即可运行。
+## 快速开始
 
-## 功能
+### 直接使用发布包
 
-| 功能 | 说明 |
-|---|---|
-| 批量转写 | 拖拽文件/文件夹，队列依次处理 |
-| 格式通吃 | mp3 / m4a / wav / flac / ogg / amr / mp4 / mov / mkv / webm…（FFmpeg 解码） |
-| 中文标点 | 自动恢复逗号、句号、问号等 |
-| 时间戳 | 每个段落给出 `start` / `end`（秒，保留两位小数） |
-| 三种导出 | JSON（默认）/ TXT（带时间戳）/ SRT 字幕 |
-| 图形界面 | 队列、进度、日志、JSON 预览、设置记忆 |
-| 命令行 | `voice2json transcribe`，方便脚本与自动化 |
-| 首次运行 | 自动下载模型（约 540MB，多镜像 + 多线程分块） |
+1. 解压 `Voice2JSON-1.3.0-win64.zip`，双击 `Voice2JSON.exe`。
+2. 首次使用会提示下载模型（约 540MB）和 FFmpeg（约 37MB），点“开始下载”等待完成。
+3. 把音视频拖进窗口 → 选输出格式 → 开始转写。
+4. 完成后点文件右侧的 ↗ 查看 JSON，或直接打开输出目录。
 
-## 快速开始（源码运行）
+系统要求：Windows 10/11 x64、Microsoft Edge WebView2 Runtime（Win11 自带）。
+程序首次运行会写 `%LOCALAPPDATA%\Voice2JSON`（模型、设置、下载缓存）。
 
-环境要求：Windows 10/11 x64、Python 3.10+、FFmpeg。
+### 源码运行
 
 ```bat
-git clone <repo> voice2json
-cd voice2json
 uv venv --python 3.12 .venv
 uv pip install --python .venv\Scripts\python.exe -e .
-.venv\Scripts\python.exe -m voice2json.gui.app
+.venv\Scripts\python.exe -m voice2json.webui.app
 ```
-
-首次启动会自动提示下载模型；也可以手动：
-
-```bat
-.venv\Scripts\python.exe -m voice2json models download paraformer-zh
-```
-
-> 国内网络默认走 `hf-mirror.com`，并自动回退 HuggingFace；支持系统代理（`HTTPS_PROXY`）。
-> 可用 `VOICE2JSON_HF_ENDPOINT` 指定镜像，用 `VOICE2JSON_HOME` 指定数据目录。
 
 ## 命令行
 
 ```bat
-:: 单个文件，输出到同目录
 voice2json transcribe 会议.m4a
-
-:: 批量 + 指定目录 + 同时导出 txt/srt
-voice2json transcribe D:\录音 -o D:\转写结果 -f json,txt,srt
-
-:: 换更快的 SenseVoice 小模型
-voice2json transcribe 长录音.mp4 -m sense-voice-small --threads 6
-
-:: 环境自检
+voice2json transcribe D:\录音 -o D:\结果 -f json,txt,srt
 voice2json doctor
 ```
 
-打包后的 exe 也支持同样的子命令（会自动附加到当前控制台）：
+打包后的 exe 同样支持（自动附加控制台）：
 
 ```bat
 Voice2JSON.exe doctor
-Voice2JSON.exe transcribe 会议.m4a -o 结果 -f json,txt
+Voice2JSON.exe transcribe 会议.m4a -o 结果
 ```
 
-退出码：`0` 成功，`1` 部分失败，`2` 模型缺失，`130` 用户取消。
+退出码：`0` 成功，`1` 部分失败，`2` 模型缺失，`130` 取消。
 
 ## JSON 输出
 
-文件名与输入同名，例如 `会议.m4a` → `会议.json`。
+默认与源文件同目录（可在界面里改）；文件名与输入同名。
 
 ```json
 {
   "schema": "voice2json.transcript",
   "schema_version": "1.0",
-  "created_at": "2026-11-30T19:33:48+08:00",
+  "created_at": "2026-11-30T21:14:19+08:00",
   "language": "zh",
   "text": "对我做了介绍啊，那么我想说的是呢。\n大家如果对我的研究感兴趣呢。",
   "segments": [
     { "id": 1, "start": 0.3, "end": 2.91, "text": "对我做了介绍啊，那么我想说的是呢。" },
     { "id": 2, "start": 3.27, "end": 4.99, "text": "大家如果对我的研究感兴趣呢。" }
   ],
-  "source": {
-    "file_name": "zh.wav",
-    "path": "C:\\...\\zh.wav",
-    "size_bytes": 179712,
-    "modified_at": "2026-11-30T19:29:07+08:00",
-    "duration_sec": 5.61
-  },
-  "generator": {
-    "name": "Voice2JSON",
-    "version": "1.0.0",
-    "engine": "sherpa-onnx 2.0.1",
-    "model": "paraformer-zh",
-    "model_title": "Paraformer 中文大模型",
-    "pipeline": { "vad": "silero_vad", "asr": "paraformer-zh", "punctuation": true, "diarization": false }
-  },
-  "stats": {
-    "segment_count": 2,
-    "character_count": 31,
-    "duration_sec": 5.61,
-    "processing_sec": 0.78,
-    "realtime_factor": 0.139
-  }
+  "source": { "file_name": "zh.wav", "duration_sec": 5.61, "...": "..." },
+  "generator": { "engine": "sherpa-onnx 2.0.1", "model": "paraformer-zh", "...": "..." },
+  "stats": { "segment_count": 2, "character_count": 31, "duration_sec": 5.61,
+             "processing_sec": 0.9, "realtime_factor": 0.16 }
 }
 ```
 
-约定：
+- 时间单位统一为秒（float），`segments` 按 VAD 自然停顿切分。
+- `text` 是按段拼接的全文，适合直接喂给大模型。
+- 顶层字段只增不改；机读 Schema：[schema/voice2json.schema.json](schema/voice2json.schema.json)，
+  完整示例：[docs/examples/transcript.json](docs/examples/transcript.json)。
 
-- 时间单位一律为**秒**（float），`start`/`end` 为该段语音在原始音频中的位置；
-- `text` 为按段拼好的全文（`\n` 分段），适合直接给大模型；
-- `segments[].id` 从 1 递增，便于引用；
-- 顶层键只增不改；`schema_version` 在破坏性变更时递增。
+## 下载源（国内 + 海外）
 
-可机读的 JSON Schema 在 [`schema/voice2json.schema.json`](schema/voice2json.schema.json)，
-完整示例见 [`docs/examples/transcript.json`](docs/examples/transcript.json)。
+| 内容 | 顺序 |
+|---|---|
+| FFmpeg | 清华 PyPI → 阿里云 PyPI → 中科大 PyPI → PyPI 官方 → 固定 URL 兜底 |
+| 模型 | hf-mirror.com（国内） → huggingface.co（海外） |
 
-## 模型与精度
+FFmpeg 通过 `imageio-ffmpeg` 轮子获取（单文件 exe），不依赖 GitHub。
+下载支持 8 线程分块、失败自动切换下一个源。也可设置系统代理（`HTTPS_PROXY`）。
+
+## 模型
 
 | 模型 | 体积 | 特点 |
 |---|---|---|
-| `paraformer-zh`（默认） | 243MB | 阿里达摩院 Paraformer-large 中文 ONNX，中文 CER 低、速度快 |
-| `sense-voice-small` | 234MB | 中英日韩粤，速度快 2-3 倍，中文略低于 Paraformer |
+| `paraformer-zh`（默认） | 243MB | 中文精度高、速度快 |
+| `sense-voice-small` | 234MB | 中英日韩粤，速度更快 |
 
-配套：Silero VAD（切句）+ CT-Transformer 中英标点模型（294MB）。
-CPU 实测（i5-9300H / 4 线程）：5.6 秒音频约 0.8 秒转完；1 小时录音约 6-10 分钟。
-不做说话人分离；如需区分说话人，可在 JSON 的 `segments` 上二次处理。
+配套 Silero VAD + 中英标点模型（约 294MB），合计首次下载约 540MB。
 
-## 打包成 exe
+## 打包
 
 ```bat
-.venv\Scripts\python.exe -m pip install pyinstaller
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 ```
 
-产物在 `dist\Voice2JSON\`（约 264MB，已内置 105MB 的精简版 FFmpeg），
-`Voice2JSON.exe` 同时是图形界面和 CLI 入口。整个目录可直接复制到其他 Win11 x64
-电脑运行（首次运行仍需联网下载模型，或把 `models\` 一起复制过去）。
+产物：`dist\Voice2JSON\`（约 88MB）与 `dist\Voice2JSON-1.3.0-win64.zip`（约 35MB）。
+发布包内**不含** FFmpeg 和模型，首次使用按需下载；也可离线复制（见迁移文档）。
 
-详见 [docs/MIGRATION.md](docs/MIGRATION.md)。
+`packaging\Voice2JSON.exe.config` 会随包发布，用于允许 .NET 从云端/受保护路径加载
+`Python.Runtime.dll`（WebView2 桥接依赖），请勿删除。
 
 ## 目录结构
 
 ```
 voice2json/
-├─ src/voice2json/         # 应用源码
-│  ├─ engine.py            # VAD + ASR + 标点
-│  ├─ document.py          # JSON / SRT / TXT
-│  ├─ models.py            # 模型清单与下载
-│  ├─ download.py          # 多线程分块下载
-│  ├─ audio.py             # FFmpeg 解码
-│  ├─ cli.py               # 命令行
-│  └─ gui/                 # PySide6 界面
-├─ scripts/build_exe.ps1   # 打包脚本
-├─ tools/                  # 开发辅助脚本
-├─ tests/                  # 单元 + 集成测试
-├─ docs/                   # 开发日志、架构、迁移说明
-└─ models/                 # 本地模型（不入库）
+├─ src/voice2json/
+│  ├─ engine.py          # VAD + ASR + 标点
+│  ├─ document.py        # JSON / SRT / TXT
+│  ├─ models.py          # 模型清单与下载
+│  ├─ ffmpeg_setup.py    # FFmpeg 多源按需下载
+│  ├─ download.py        # 分块下载
+│  ├─ cli.py
+│  └─ webui/             # WebView2 界面（pywebview + HTML/CSS/JS）
+├─ packaging/            # entry / spec / exe.config / 版本信息
+├─ scripts/build_exe.ps1
+├─ tests/
+├─ docs/                 # 开发日志、架构、迁移、发布说明
+└─ models/               # 本地模型（不入库）
 ```
 
 ## 开发
 
 ```bat
-.venv\Scripts\python.exe -m pytest            :: 单元测试
-.venv\Scripts\python.exe -m pytest -m integration   :: 端到端（需模型）
+.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe -m pytest -m integration
 ```
 
-开发过程按轮次记录在 [docs/DEVLOG.md](docs/DEVLOG.md)，每轮一个 git commit。
-架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+开发过程见 [docs/DEVLOG.md](docs/DEVLOG.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
-## 隐私
+## 已知限制
 
-音频与识别结果全部留在本机；除首次下载模型外不产生任何网络请求。
-模型下载来源为 sherpa-onnx 官方发布的 HuggingFace 仓库（默认经 hf-mirror 镜像）。
+- 只做文件转写，不含麦克风实时录音。
+- 按需求不做说话人分离。
+- 仅 CPU 推理；长录音建议 8GB 内存以上。
+- 需要 WebView2 Runtime（Win11 自带；Win10 可安装 Evergreen Runtime）。
 
 ## License
 

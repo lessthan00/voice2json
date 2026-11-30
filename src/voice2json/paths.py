@@ -70,9 +70,12 @@ def asset_path(name: str) -> Path:
     return resource_dir() / "assets" / name
 
 
+def webui_assets_dir() -> Path:
+    if is_frozen():
+        return resource_dir() / "webui" / "assets"
+    return Path(__file__).resolve().parent / "webui" / "assets"
+
+
 def default_output_dir() -> Path:
-    r"""默认输出目录：桌面\Voice2JSON 转写结果（不存在则退回应用 outputs）。"""
-    desktop = Path.home() / "Desktop"
-    if desktop.is_dir():
-        return desktop / "Voice2JSON 转写结果"
+    """默认输出目录放在应用数据目录，避免受“受控文件夹访问”等策略限制。"""
     return outputs_dir()
