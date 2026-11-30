@@ -1,0 +1,35 @@
+# ---- Python ----
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---- 模型与运行时数据（体积大，按需下载，不入库）----
+models/
+!models/.gitkeep
+data/
+outputs/
+*.part
+
+# ---- 构建产物 ----
+build/
+dist/
+*.spec.bak
+release/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 本地录音与测试音频 ----
+*.wav
+*.mp3
+*.m4a
+*.mp4
+!tests/fixtures/*.wav

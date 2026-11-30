@@ -1,0 +1,78 @@
+"""应用目录与路径约定。
+
+开发态：数据放在仓库根目录（<repo>/models、<repo>/data）。
+打包态：数据放在 %LOCALAPPDATA%\\Voice2JSON，避免写入 Program Files。
+可用环境变量 VOICE2JSON_HOME 覆盖。
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+
+APP_DIR_NAME = "Voice2JSON"
+
+
+def _repo_root() -> Path:
+    # src/voice2json/paths.py -> src/voice2json -> src -> <repo>
+    return Path(__file__).resolve().parents[2]
+
+
+def is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def app_home() -> Path:
+    """应用数据根目录（模型、输出、日志）。"""
+    override = os.environ.get("VOICE2JSON_HOME", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    if is_frozen():
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        return Path(base) / APP_DIR_NAME
+    return _repo_root()
+
+
+def models_dir() -> Path:
+    path = app_home() / "models"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def outputs_dir() -> Path:
+    path = app_home() / "outputs"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def logs_dir() -> Path:
+    path = app_home() / "logs"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def cache_dir() -> Path:
+    path = app_home() / "cache"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def resource_dir() -> Path:
+    """只读资源目录：打包后为 _MEIPASS，开发态为仓库根目录。"""
+    if is_frozen():
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return _repo_root()
+
+
+def asset_path(name: str) -> Path:
+    return resource_dir() / "assets" / name
+
+
+def default_output_dir() -> Path:
+    r"""默认输出目录：桌面\Voice2JSON 转写结果（不存在则退回应用 outputs）。"""
+    desktop = Path.home() / "Desktop"
+    if desktop.is_dir():
+        return desktop / "Voice2JSON 转写结果"
+    return outputs_dir()
