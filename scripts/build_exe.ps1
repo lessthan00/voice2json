@@ -35,10 +35,10 @@ Write-Host "==> [4/5] Bundle docs" -ForegroundColor Cyan
 $Dist = Join-Path $Root "dist\Voice2JSON"
 Copy-Item (Join-Path $Root "README.md") $Dist -Force
 Copy-Item (Join-Path $Root "LICENSE") $Dist -Force
-$Migration = Join-Path $Root "docs\MIGRATION.md"
-if (Test-Path $Migration) { Copy-Item $Migration $Dist -Force }
-Get-ChildItem (Join-Path $Root "docs") -Filter "*.txt" -ErrorAction SilentlyContinue |
-    ForEach-Object { Copy-Item $_.FullName $Dist -Force }
+Copy-Item (Join-Path $Root "docs") $Dist -Recurse -Force
+Copy-Item (Join-Path $Root "schema") $Dist -Recurse -Force
+$Guide = Join-Path $Root "docs\USER_GUIDE.txt"
+if (Test-Path $Guide) { Copy-Item $Guide $Dist -Force }
 
 $PyVersion = & $Python -c "import platform; print(platform.python_version())"
 $BuildInfo = @(

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://voice2json.local/schema/transcript-1.0.json",
+  "title": "Voice2JSON transcript",
+  "description": "本地中文语音转写结果。时间单位为秒；text 为按段拼接的全文。",
+  "type": "object",
+  "required": ["schema", "schema_version", "created_at", "language", "text", "segments"],
+  "properties": {
+    "schema": { "const": "voice2json.transcript" },
+    "schema_version": { "const": "1.0" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "language": { "type": "string", "examples": ["zh"] },
+    "text": {
+      "type": "string",
+      "description": "全文，按 segments 以换行拼接"
+    },
+    "segments": {
+      "type": "array",
+      "description": "按 VAD 停顿切分的段落，id 从 1 递增",
+      "items": {
+        "type": "object",
+        "required": ["id", "start", "end", "text"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "start": { "type": "number", "minimum": 0 },
+          "end": { "type": "number", "minimum": 0 },
+          "text": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "file_name": { "type": "string" },
+        "path": { "type": "string" },
+        "size_bytes": { "type": ["integer", "null"] },
+        "modified_at": { "type": ["string", "null"] },
+        "duration_sec": { "type": "number" }
+      }
+    },
+    "generator": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "engine": { "type": "string" },
+        "model": { "type": "string" },
+        "model_title": { "type": "string" },
+        "pipeline": {
+          "type": "object",
+          "properties": {
+            "vad": { "type": "string" },
+            "asr": { "type": "string" },
+            "punctuation": { "type": "boolean" },
+            "diarization": { "const": false }
+          }
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "segment_count": { "type": "integer", "minimum": 0 },
+        "character_count": { "type": "integer", "minimum": 0 },
+        "duration_sec": { "type": "number", "minimum": 0 },
+        "processing_sec": { "type": "number", "minimum": 0 },
+        "realtime_factor": { "type": ["number", "null"] }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

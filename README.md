@@ -121,6 +121,9 @@ Voice2JSON.exe transcribe 会议.m4a -o 结果 -f json,txt
 - `segments[].id` 从 1 递增，便于引用；
 - 顶层键只增不改；`schema_version` 在破坏性变更时递增。
 
+可机读的 JSON Schema 在 [`schema/voice2json.schema.json`](schema/voice2json.schema.json)，
+完整示例见 [`docs/examples/transcript.json`](docs/examples/transcript.json)。
+
 ## 模型与精度
 
 | 模型 | 体积 | 特点 |
