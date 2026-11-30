@@ -21,6 +21,7 @@ from ..engine import CancelledError, Transcriber
 from ..ffmpeg_setup import ensure_ffmpeg
 from ..models import MODELS, ModelStore, default_model_key
 from ..paths import app_home, default_output_dir, models_dir, pick_output_dir
+from ..queue_order import sort_entries
 
 
 def _settings_path() -> Path:
@@ -190,6 +191,8 @@ class WebAPI:
                         "duration_text": format_duration(duration) if duration else "—",
                     })
                     added += 1
+            if not (self._worker and self._worker.is_alive()):
+                sort_entries(self._files)
             result = [dict(item) for item in self._files]
         if added:
             self._log(f"已添加 {added} 个文件。")
@@ -274,6 +277,9 @@ class WebAPI:
         # 空字符串表示“与源文件同目录”
 
         self._settings = save_settings(self._settings)
+        sort_entries(self._files)
+        self._emit("files_updated", files=self._public_files())
+        self._log("已按音频时长从短到长排序。")
         self._last_output = str(output) if output else ""
         self._cancel.clear()
         self._worker = threading.Thread(target=self._run_batch, daemon=True)

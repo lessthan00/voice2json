@@ -12,14 +12,14 @@
 - **AI 友好 JSON**：稳定的 `schema` / `text` / `segments` / `stats`，段落带秒级时间戳。
 - **中文标点**：Silero VAD 切句 + CT-Transformer 标点恢复。
 - **按需下载**：模型（约 540MB）与 FFmpeg（约 37MB）首次使用时下载，支持国内/海外多源。
-- **批量/拖拽**：mp3、m4a、wav、flac、mp4、mov 等；可同时导出 JSON/TXT/SRT。
+- **批量/拖拽**：mp3、m4a、wav、flac、mp4、mov 等；**自动按音频时长从短到长处理**；可同时导出 JSON/TXT/SRT。
 - **可迁移**：PyInstaller 免安装目录，复制到另一台 Win11 即可运行。
 
 ## 快速开始
 
 ### 直接使用发布包
 
-1. 解压 `Voice2JSON-1.3.2-win64.zip`，双击 `Voice2JSON.exe`。
+1. 解压 `Voice2JSON-1.3.3-win64.zip`，双击 `Voice2JSON.exe`。
 2. 首次使用会提示下载模型（约 540MB）和 FFmpeg（约 37MB），点“开始下载”等待完成。
 3. 把音视频拖进窗口 → 选输出格式 → 开始转写。
    若源目录不可写，程序会自动改存到 `%LOCALAPPDATA%\Voice2JSON\outputs` 并提示。
@@ -105,7 +105,7 @@ FFmpeg 通过 `imageio-ffmpeg` 轮子获取（单文件 exe），不依赖 GitHu
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 ```
 
-产物：`dist\Voice2JSON\`（约 88MB）与 `dist\Voice2JSON-1.3.2-win64.zip`（约 35MB）。
+产物：`dist\Voice2JSON\`（约 88MB）与 `dist\Voice2JSON-1.3.3-win64.zip`（约 35MB）。
 发布包内**不含** FFmpeg 和模型，首次使用按需下载；也可离线复制（见迁移文档）。
 
 `packaging\Voice2JSON.exe.config` 会随包发布，用于允许 .NET 从云端/受保护路径加载

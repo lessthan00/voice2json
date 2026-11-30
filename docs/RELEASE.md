@@ -1,10 +1,10 @@
-# 发布说明 v1.3.2
+# 发布说明 v1.3.3
 
 ## 构建信息
 
 | 项 | 值 |
 |---|---|
-| 版本 | 1.3.2 |
+| 版本 | 1.3.3 |
 | 构建时间 | 2026-11-30 21:45（Asia/Shanghai） |
 | 平台 | Windows 11 x64 |
 | 界面 | WebView2（pywebview 6 / pythonnet） |
@@ -17,10 +17,10 @@
 | 路径 | 大小 |
 |---|---|
 | `dist\Voice2JSON\` | 约 88 MB |
-| `dist\Voice2JSON-1.3.2-win64.zip` | 约 35 MB |
+| `dist\Voice2JSON-1.3.3-win64.zip` | 约 35 MB |
 | 首次运行额外下载 | 模型约 540MB + FFmpeg 约 37MB |
 
-## 1.3.2 修复
+## 1.3.3 修复
 
 - 输出目录不可写（真实 `F:\Users\sound2` 只读目录）时，自动回退到可写目录，
   不再整批 `PermissionError`。
@@ -55,7 +55,7 @@ Voice2JSON.exe --selftest 测试.wav out.json
 在 `dist` 目录执行：
 
 ```bat
-certutil -hashfile Voice2JSON-1.3.2-win64.zip SHA256
+certutil -hashfile Voice2JSON-1.3.3-win64.zip SHA256
 ```
 
 哈希同时写入 `dist\SHA256SUMS.txt`（压缩包之外）。

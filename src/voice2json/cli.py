@@ -97,6 +97,11 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
         print(f"缺少模型文件：{exc}\n请先运行: voice2json models download {args.model}", file=sys.stderr)
         return 2
 
+    durations = {path: (probe_duration(path) or 0.0) for path in files}
+    files.sort(key=lambda p: (durations[p] <= 0, durations[p]))
+    if len(files) > 1:
+        print("已按音频时长从短到长排序。", file=sys.stderr)
+
     failed = 0
     for index, path in enumerate(files, start=1):
         print(f"[{index}/{len(files)}] {path.name}  ({format_duration(probe_duration(path) or 0)})",
