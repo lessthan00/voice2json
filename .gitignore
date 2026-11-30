@@ -33,3 +33,7 @@ desktop.ini
 *.m4a
 *.mp4
 !tests/fixtures/*.wav
+vendor/
+
+# 构建日志
+*.log

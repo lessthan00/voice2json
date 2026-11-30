@@ -312,6 +312,10 @@ class MainWindow(QWidget):
         table = QTableWidget(0, 4)
         table.setObjectName("QueueTable")
         table.setHorizontalHeaderLabels(["文件", "时长", "状态", "进度"])
+        for col in range(4):
+            header_item = table.horizontalHeaderItem(col)
+            align = (Qt.AlignmentFlag.AlignLeft if col == 0 else Qt.AlignmentFlag.AlignHCenter)
+            header_item.setTextAlignment(int(align | Qt.AlignmentFlag.AlignVCenter))
         table.verticalHeader().setVisible(False)
         table.verticalHeader().setDefaultSectionSize(44)
         table.setShowGrid(False)
@@ -418,10 +422,6 @@ class MainWindow(QWidget):
         self.cancel_btn.clicked.connect(self._cancel)
         layout.addWidget(self.cancel_btn)
 
-        footer = QLabel("音频只在本机处理，不会联网上传")
-        footer.setObjectName("Hint")
-        footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(footer)
         return card
 
     def _build_bottom_card(self) -> QFrame:
@@ -670,6 +670,7 @@ class MainWindow(QWidget):
             self, "选择输出目录", self.output_edit.text() or str(default_output_dir()))
         if folder:
             self.output_edit.setText(folder)
+            self.output_edit.setCursorPosition(0)
 
     def _download_model(self) -> None:
         if self.worker and self.worker.isRunning():
@@ -729,6 +730,8 @@ class MainWindow(QWidget):
             QMessageBox.critical(self, "输出目录不可用", str(exc))
             return
         self.output_edit.setText(str(output_dir))
+        self.output_edit.setCursorPosition(0)
+        self.output_edit.setToolTip(str(output_dir))
 
         model_key = self.model_combo.currentData()
         if not self._ensure_model(model_key):

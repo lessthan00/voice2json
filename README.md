@@ -65,6 +65,13 @@ voice2json transcribe 长录音.mp4 -m sense-voice-small --threads 6
 voice2json doctor
 ```
 
+打包后的 exe 也支持同样的子命令（会自动附加到当前控制台）：
+
+```bat
+Voice2JSON.exe doctor
+Voice2JSON.exe transcribe 会议.m4a -o 结果 -f json,txt
+```
+
 退出码：`0` 成功，`1` 部分失败，`2` 模型缺失，`130` 用户取消。
 
 ## JSON 输出
@@ -132,8 +139,9 @@ CPU 实测（i5-9300H / 4 线程）：5.6 秒音频约 0.8 秒转完；1 小时�
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 ```
 
-产物在 `dist\Voice2JSON\`，`Voice2JSON.exe` 为图形界面。整个目录可直接复制到其他
-Win11 x64 电脑运行（首次运行仍需联网下载模型，或把 `models\` 一起复制过去）。
+产物在 `dist\Voice2JSON\`（约 264MB，已内置 105MB 的精简版 FFmpeg），
+`Voice2JSON.exe` 同时是图形界面和 CLI 入口。整个目录可直接复制到其他 Win11 x64
+电脑运行（首次运行仍需联网下载模型，或把 `models\` 一起复制过去）。
 
 详见 [docs/MIGRATION.md](docs/MIGRATION.md)。
 

@@ -57,3 +57,34 @@
 - GUI 离屏截图验证布局；缺失模型时提示下载，模型就绪后提示变绿。
 
 **产出提交**：`feat: 本地 ASR 引擎、AI 友好 JSON 与桌面界面`（标签 `round-1`）。
+
+## 2026-11-30 19:47 · 第 2 轮：打包 exe 与发布目录
+
+**完成内容**
+
+- 精简运行时：只保留 PySide6-Essentials（卸载 Addons/WebEngine/PDF），Qt 从 657MB 降到约 160MB。
+- `tools/fetch_ffmpeg.py`：并行分块下载 FFmpeg essentials（9.1，压缩包 119MB，只取 105MB 的 ffmpeg.exe），
+  支持 gh-proxy / gyan 官方 / 系统代理多种来源。
+- `packaging/entry_gui.py`：同一个 exe 三种入口——GUI、附加父控制台的 CLI、`--selftest` 无界面自检。
+- `packaging/voice2json.spec`：单目录打包、收集 sherpa-onnx/onnxruntime/soundfile、内置 ffmpeg、图标与版本信息。
+- `scripts/build_exe.ps1` / `.bat`：测试 → FFmpeg → PyInstaller → 附带文档 → 打 zip。
+- 发布文档：`docs/MIGRATION.md`、`docs/USER_GUIDE.txt`（中文使用说明）。
+
+**踩坑**
+
+- `SPECPATH` 是 spec 文件所在目录，`ROOT` 写成 `parents[1]` 会多跳一级，导致找不到 `vendor/ffmpeg.exe`；
+  改为 `.parent` 后正常。
+- gh-proxy 分块下载在末尾卡死，zip 尾部全是 0（EOCD 缺失）。改用系统代理直连 GitHub Release +
+  8 线程分块，速度约 5MB/s；`fetch_ffmpeg.py` 保留多源回退。
+- Fusion 风格下未勾选复选框被 QSS 画成蓝色实心块；改为自绘 `check_on.png` / `check_off.png`。
+- 设置卡片底部隐私提示与“开始转写”按钮重叠；去掉冗余提示（顶部已有“全程离线”徽标）。
+- PowerShell 未声明 DPI 感知时 `GetWindowRect` 返回虚拟化尺寸，截图右侧被裁；加 `SetProcessDPIAware` 解决。
+
+**验证**
+
+- `Voice2JSON.exe --selftest 中文.m4a out.json`：退出码 0，2 段 31 字，耗时 1.16s（RTF 0.206）。
+- `Voice2JSON.exe doctor`：模型、FFmpeg（内置）、sherpa 版本均正常。
+- GUI exe 启动截图正常（125% 缩放下 1493×1072），队列/设置/日志齐全。
+- 发布目录 264MB，其中内置 ffmpeg 105MB、Qt/onnxruntime 约 120MB。
+
+**产出提交**：`build: 打包 Windows 发布版并内置 FFmpeg`（标签 `round-2`）。

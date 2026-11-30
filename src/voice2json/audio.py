@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -106,20 +107,36 @@ def _run(cmd: list[str], timeout: float | None = None) -> subprocess.CompletedPr
     )
 
 
+_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
+
+
 def probe_duration(path: str | Path) -> float | None:
+    """优先 ffprobe；没有 ffprobe 时解析 ffmpeg 的 Duration 输出。"""
     ffprobe = find_ffprobe()
-    if not ffprobe:
+    if ffprobe:
+        try:
+            proc = _run([
+                ffprobe, "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", str(path),
+            ], timeout=30)
+            if proc.returncode == 0:
+                text = proc.stdout.decode("utf-8", "ignore").strip()
+                if text:
+                    return float(text)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+    ffmpeg = find_ffmpeg()
+    if not ffmpeg:
         return None
     try:
-        proc = _run([
-            ffprobe, "-v", "error", "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", str(path),
-        ], timeout=30)
-        if proc.returncode == 0:
-            text = proc.stdout.decode("utf-8", "ignore").strip()
-            return float(text) if text else None
+        proc = _run([ffmpeg, "-hide_banner", "-i", str(path)], timeout=30)
+        match = _DURATION_RE.search(proc.stderr.decode("utf-8", "ignore"))
+        if match:
+            h, m, s = match.groups()
+            return int(h) * 3600 + int(m) * 60 + float(s)
     except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+        pass
     return None
 
 
