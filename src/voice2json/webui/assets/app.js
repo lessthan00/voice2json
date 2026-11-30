@@ -173,6 +173,10 @@ async function startFlow() {
   try { res = await api("start"); }
   catch (err) { toast(err.message || "启动失败", true); return; }
   if (res.status === "started") {
+    if (res.output_dir && res.output_dir !== "与源文件同目录") {
+      $("outDir").value = res.output_dir; $("outDir").scrollLeft = 0;
+      state.settings.output_dir = res.output_dir;
+    }
     state.running = true; setRunning(true); setOverall(0); resetStatuses();
     logLine(`开始转写 ${state.files.length} 个文件 → ${res.output_dir}`);
   } else if (res.status === "need_ffmpeg") {
@@ -330,12 +334,17 @@ function handleEvent(e) {
       state.running = false; setRunning(false); setOverall(100);
       setStatus(`完成：成功 ${e.ok} 个 · 失败 ${e.failed} 个 · 用时 ${e.seconds}s`);
       logLine(`批处理结束：成功 ${e.ok} 个，失败 ${e.failed} 个，用时 ${e.seconds}s。`);
+      if (e.output_dir) logLine(`结果目录：${e.output_dir}`);
       if (state.settings && state.settings.open_after && e.ok > 0) api("open_output").catch(() => {});
       break;
     case "download_progress": onDownloadProgress(e); break;
     case "download_done": onDownloadDone(e.kind); break;
     case "download_failed": onDownloadFailed(e.kind, e.error); break;
     case "output_fallback": toast(e.message, true); break;
+    case "output_dir_changed":
+      $("outDir").value = e.path; $("outDir").scrollLeft = 0;
+      if (state.settings) state.settings.output_dir = e.path;
+      break;
   }
 }
 
@@ -383,6 +392,10 @@ function bind() {
       state.files.forEach((f) => statusOf(f.path)); renderFiles(); return;
     }
     if (ev.target.closest(".file-open")) openPreview(i);
+  };
+  $("openOutputBtn").onclick = async () => {
+    if (!$("outDir").value.trim()) { toast("当前是“与源文件同目录”，请先转写一个文件"); return; }
+    await api("open_output");
   };
   $("browseBtn").onclick = async () => {
     $("outDir").value = await api("choose_output_dir");

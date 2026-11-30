@@ -337,7 +337,10 @@ class WebAPI:
                     fallback_logged.add(str(target))
                     msg = f"目录不可写：{preferred}，已自动改存到 {target}"
                     self._log(msg)
+                    self._settings["output_dir"] = str(target)
+                    self._settings = save_settings(self._settings)
                     self._emit("output_fallback", path=str(target), message=msg)
+                    self._emit("output_dir_changed", path=str(target))
                 self._last_output = str(target)
                 json_path = write_json(doc, target / f"{stem}.json")
                 if "txt" in formats:
@@ -359,7 +362,8 @@ class WebAPI:
                 self._emit("file_failed", index=index, error=message)
                 self._log(f"失败 {path.name}：{message}")
         self._emit("batch_done", ok=ok, failed=failed,
-                   seconds=round(time.monotonic() - started, 1), output_dir=base_output)
+                   seconds=round(time.monotonic() - started, 1),
+                   output_dir=self._last_output or base_output)
 
     # ------------------------------ 下载
     def _download_worker(self, kind: str, model_key: str = "") -> None:
