@@ -1,26 +1,32 @@
-# 发布说明 v1.3.3
+# 发布说明 v1.3.4
 
 ## 构建信息
 
 | 项 | 值 |
 |---|---|
-| 版本 | 1.3.3 |
-| 构建时间 | 2026-11-30 21:45（Asia/Shanghai） |
+| 版本 | 1.3.4 |
+| 构建时间 | 2026-11-30 23:00（Asia/Shanghai） |
 | 平台 | Windows 11 x64 |
 | 界面 | WebView2（pywebview 6 / pythonnet） |
 | 引擎 | sherpa-onnx 2.0.1 + Paraformer-large |
 | 打包 | PyInstaller 6.22.3，onedir |
 | FFmpeg | 不内置，首次按需多源下载（约 37MB） |
 
+## 安装包
+
+- `Voice2JSON-1.3.4-Setup.exe`（NSIS，约 24MB）
+- 按用户安装到 `%LOCALAPPDATA%\Programs\Voice2JSON`，无需管理员
+- 创建开始菜单/桌面快捷方式，附卸载程序，卸载保留模型与设置
+
 ## 体积
 
 | 路径 | 大小 |
 |---|---|
 | `dist\Voice2JSON\` | 约 88 MB |
-| `dist\Voice2JSON-1.3.3-win64.zip` | 约 35 MB |
+| `dist\Voice2JSON-1.3.4-win64.zip` | 约 35 MB |
 | 首次运行额外下载 | 模型约 540MB + FFmpeg 约 37MB |
 
-## 1.3.3 修复
+## 1.3.4 修复
 
 - 输出目录不可写（真实 `F:\Users\sound2` 只读目录）时，自动回退到可写目录，
   不再整批 `PermissionError`。
@@ -55,7 +61,7 @@ Voice2JSON.exe --selftest 测试.wav out.json
 在 `dist` 目录执行：
 
 ```bat
-certutil -hashfile Voice2JSON-1.3.3-win64.zip SHA256
+certutil -hashfile Voice2JSON-1.3.4-win64.zip SHA256
 ```
 
 哈希同时写入 `dist\SHA256SUMS.txt`（压缩包之外）。

@@ -13,6 +13,7 @@
 | 5 | 2026-11-30 21:45 | `round-5` | 修复只读输出目录导致整批失败 |
 | 6 | 2026-11-30 21:50 | `round-6` | 回退目录可见、可打开、可持久化 |
 | 7 | 2026-11-30 21:55 | `round-7` | 批量按音频时长从短到长 |
+| 8 | 2026-11-30 23:00 | `round-8` | NSIS Setup.exe 安装包 |
 
 ## 2026-11-30 19:20 · 第 0 轮：立项与环境勘察
 
@@ -217,3 +218,24 @@ PermissionError: [Errno 13] Permission denied:
 - 新增排序单元测试（15 passed）。
 
 **验证**：6 秒的 `zh.wav` 与 1 小时 40 分 mp3 同时加入，界面与实际队列均为 `zh.wav` 在前。
+
+
+## 2026-11-30 23:00 · 第 8 轮：Windows 安装包（1.3.4）
+
+**反馈**：zip 对普通用户不友好，希望双击安装。
+
+**实现**
+
+- NSIS 3.12 安装包：`Voice2JSON-1.3.4-Setup.exe`（约 24MB）。
+- 按当前用户安装到 `%LOCALAPPDATA%\Programs\Voice2JSON`，`asInvoker`，不需要管理员。
+- 开始菜单 + 可选桌面快捷方式；卸载程序；卸载保留 `%LOCALAPPDATA%\Voice2JSON` 的模型/设置。
+- 安装目录写入探测写在 `onVerifyInstDir`（后被移除，见下）。
+- 修复 `models` 为 junction 时 `Path.mkdir(exist_ok=True)` 抛 FileExistsError。
+
+**验证**
+
+- 从桌面运行 Setup `/S`：退出 0，文件与快捷方式正确。
+- 安装后 `Voice2JSON.exe` 版本 1.3.4，`--selftest` 通过（junction 修复后）。
+- 卸载：程序目录删除，`%LOCALAPPDATA%\Voice2JSON\models` 保留。
+- 注意：在 `Desktop\DSH\_voice2json` 项目目录内直接运行 Setup 会被当前开发沙箱拦截（exit 2）；
+  复制到桌面/下载目录运行正常，普通用户场景不受影响。

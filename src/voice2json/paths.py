@@ -36,15 +36,26 @@ def app_home() -> Path:
     return _repo_root()
 
 
-def models_dir() -> Path:
-    path = app_home() / "models"
-    path.mkdir(parents=True, exist_ok=True)
+def _ensure_dir(path: Path) -> Path:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except FileExistsError:
+        if not path.is_dir():
+            raise
     return path
+
+
+def models_dir() -> Path:
+    return _ensure_dir(app_home() / "models")
 
 
 def is_writable_dir(path: Path) -> bool:
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except FileExistsError:
+            if not path.is_dir():
+                raise
         probe = path / f".v2j_write_{os.getpid()}.tmp"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
@@ -69,23 +80,17 @@ def pick_output_dir(preferred: Path | None) -> Path:
 def outputs_dir() -> Path:
     path = app_home() / "outputs"
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        return _ensure_dir(path)
     except OSError:
-        path = Path(tempfile.gettempdir()) / "Voice2JSON" / "outputs"
-        path.mkdir(parents=True, exist_ok=True)
-    return path
+        return _ensure_dir(Path(tempfile.gettempdir()) / "Voice2JSON" / "outputs")
 
 
 def logs_dir() -> Path:
-    path = app_home() / "logs"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return _ensure_dir(app_home() / "logs")
 
 
 def cache_dir() -> Path:
-    path = app_home() / "cache"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return _ensure_dir(app_home() / "cache")
 
 
 def resource_dir() -> Path:

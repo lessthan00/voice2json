@@ -13,6 +13,12 @@ Voice2JSON\
 ├─ README.md  USER_GUIDE.txt
 ```
 
+## 安装包（推荐）
+
+运行 `Voice2JSON-1.3.4-Setup.exe`，按当前用户安装到
+`%LOCALAPPDATA%\Programs\Voice2JSON`，不需要管理员权限。卸载时保留
+`%LOCALAPPDATA%\Voice2JSON` 下的模型与设置。
+
 ## 迁移步骤
 
 1. 把整个 `Voice2JSON` 文件夹复制到目标电脑。

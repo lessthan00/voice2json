@@ -17,9 +17,18 @@
 
 ## 快速开始
 
-### 直接使用发布包
+### 安装包（推荐）
 
-1. 解压 `Voice2JSON-1.3.3-win64.zip`，双击 `Voice2JSON.exe`。
+双击 `Voice2JSON-1.3.4-Setup.exe`：
+
+- 按当前用户安装，**不需要管理员权限**，默认目录 `%LOCALAPPDATA%\Programs\Voice2JSON`
+- 自动创建开始菜单/桌面快捷方式，带卸载程序
+- 卸载时保留模型、设置和下载缓存（`%LOCALAPPDATA%\Voice2JSON`）
+- 若双击无反应，先把 Setup.exe 复制到桌面或下载目录再运行（避免受管/沙箱目录限制）
+
+### 绿色 zip 包
+
+1. 解压 `Voice2JSON-1.3.4-win64.zip`，双击 `Voice2JSON.exe`。
 2. 首次使用会提示下载模型（约 540MB）和 FFmpeg（约 37MB），点“开始下载”等待完成。
 3. 把音视频拖进窗口 → 选输出格式 → 开始转写。
    若源目录不可写，程序会自动改存到 `%LOCALAPPDATA%\Voice2JSON\outputs` 并提示。
@@ -105,7 +114,10 @@ FFmpeg 通过 `imageio-ffmpeg` 轮子获取（单文件 exe），不依赖 GitHu
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 ```
 
-产物：`dist\Voice2JSON\`（约 88MB）与 `dist\Voice2JSON-1.3.3-win64.zip`（约 35MB）。
+产物：`dist\Voice2JSON\`（约 88MB）、`dist\Voice2JSON-1.3.4-win64.zip`（约 35MB）、
+`dist\Voice2JSON-1.3.4-Setup.exe`（约 24MB）。
+
+安装包用 NSIS 生成：`scripts\build_installer.bat`（需先运行 `build_exe`）。
 发布包内**不含** FFmpeg 和模型，首次使用按需下载；也可离线复制（见迁移文档）。
 
 `packaging\Voice2JSON.exe.config` 会随包发布，用于允许 .NET 从云端/受保护路径加载

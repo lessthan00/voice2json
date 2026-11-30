@@ -1,7 +1,8 @@
 语记 Voice2JSON —— 本地中文语音转文字
 
 【怎么用】
-1. 双击 Voice2JSON.exe
+1. 运行 Voice2JSON-1.3.4-Setup.exe 安装（按用户安装，不需要管理员权限），
+   或解压绿色包后双击 Voice2JSON.exe
 2. 把录音/视频拖进窗口（或点“添加文件”）
 3. 选择输出格式（默认 JSON）；输出目录默认“与源文件同目录”
    若源目录只读，程序会自动改存到 %LOCALAPPDATA%\Voice2JSON\outputs 并提示
