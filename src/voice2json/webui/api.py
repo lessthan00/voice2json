@@ -20,7 +20,7 @@ from ..download import DownloadCancelled
 from ..engine import CancelledError, Transcriber
 from ..ffmpeg_setup import ensure_ffmpeg
 from ..models import MODELS, ModelStore, default_model_key
-from ..paths import app_home, default_output_dir, models_dir
+from ..paths import app_home, default_output_dir, models_dir, pick_output_dir
 
 
 def _settings_path() -> Path:
@@ -99,6 +99,7 @@ class WebAPI:
         self._dl_thread: threading.Thread | None = None
         self._dl_cancel = threading.Event()
         self._dl_kind = ""
+        self._last_output = ""
 
     # ------------------------------ 基础
     def attach(self, window) -> None:
@@ -263,18 +264,17 @@ class WebAPI:
             return {"status": "need_model", "model": self._settings["model"]}
 
         output_setting = str(self._settings.get("output_dir") or "").strip()
+        output = None
         if output_setting:
-            output = Path(output_setting)
-            try:
-                output.mkdir(parents=True, exist_ok=True)
-            except OSError:
-                output = Path(tempfile.gettempdir()) / "Voice2JSON" / "outputs"
-                output.mkdir(parents=True, exist_ok=True)
+            preferred = Path(output_setting)
+            output = pick_output_dir(preferred)
+            if output.resolve() != preferred.resolve():
+                self._log(f"输出目录不可写，已自动切换到：{output}")
                 self._settings["output_dir"] = str(output)
-        else:
-            output = None  # 与源文件同目录
+        # 空字符串表示“与源文件同目录”
 
         self._settings = save_settings(self._settings)
+        self._last_output = str(output) if output else ""
         self._cancel.clear()
         self._worker = threading.Thread(target=self._run_batch, daemon=True)
         self._worker.start()
@@ -290,6 +290,7 @@ class WebAPI:
         jobs = list(self._files)
         formats = set(self._settings.get("formats", ["json"]))
         base_output = str(self._settings.get("output_dir") or "").strip()
+        fallback_logged: set[str] = set()
         self._emit("batch_started", total=len(jobs))
         try:
             transcriber = Transcriber(
@@ -330,8 +331,14 @@ class WebAPI:
                     stem = f"{stem}_{used[stem]}"
                 else:
                     used[stem] = 1
-                target = Path(base_output) if base_output else path.parent
-                target.mkdir(parents=True, exist_ok=True)
+                preferred = Path(base_output) if base_output else path.parent
+                target = pick_output_dir(preferred)
+                if target.resolve() != preferred.resolve() and str(target) not in fallback_logged:
+                    fallback_logged.add(str(target))
+                    msg = f"目录不可写：{preferred}，已自动改存到 {target}"
+                    self._log(msg)
+                    self._emit("output_fallback", path=str(target), message=msg)
+                self._last_output = str(target)
                 json_path = write_json(doc, target / f"{stem}.json")
                 if "txt" in formats:
                     (target / f"{stem}.txt").write_text(to_txt(result.segments), encoding="utf-8")
@@ -412,7 +419,7 @@ class WebAPI:
             return {"status": "error", "message": str(exc)}
 
     def open_output(self) -> dict:
-        target = str(self._settings.get("output_dir") or "").strip()
+        target = getattr(self, "_last_output", "") or str(self._settings.get("output_dir") or "").strip()
         if not target and self._files:
             target = str(Path(self._files[0]["path"]).parent)
         return self.open_path(target or str(Path.home()))

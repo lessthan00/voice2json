@@ -35,7 +35,7 @@ Copy-Item (Join-Path $Root "packaging\Voice2JSON.exe.config") $Dist -Force
 
 $PyVersion = & $Python -c "import platform; print(platform.python_version())"
 $BuildInfo = @(
-    "Voice2JSON 1.3.0",
+    "Voice2JSON 1.3.1",
     "Build time : $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
     "Python     : $PyVersion",
     "Layout     : onedir + WebView2 UI, FFmpeg downloaded on demand"
@@ -46,7 +46,7 @@ $SizeMb = ((Get-ChildItem $Dist -Recurse -File | Measure-Object Length -Sum).Sum
 Write-Host ("==> [4/4] Done: {0} ({1:N0} MB)" -f $Dist, $SizeMb) -ForegroundColor Green
 
 if (-not $NoZip) {
-    $ZipOut = Join-Path $Root "dist\Voice2JSON-1.3.0-win64.zip"
+    $ZipOut = Join-Path $Root "dist\Voice2JSON-1.3.1-win64.zip"
     Write-Host "Zipping release..."
     & $Python (Join-Path $Root "tools\make_zip.py") $Dist $ZipOut
     if ($LASTEXITCODE -ne 0) { throw "Zip failed" }

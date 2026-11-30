@@ -45,3 +45,9 @@ cache/
 # WebView2 临时用户数据
 tmp*/
 ping.txt
+
+# 回退输出目录
+Voice2JSON/outputs/
+
+# pytest 临时目录
+pytest-of-*/

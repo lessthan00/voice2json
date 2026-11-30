@@ -20,7 +20,7 @@ from .document import build_document, summary_line, to_srt, to_txt, write_json
 from .download import DownloadCancelled, human_size, human_speed
 from .engine import CancelledError, ModelMissingError, Transcriber, TranscriptionError
 from .models import MODELS, ModelStore, default_model_key, format_model_line
-from .paths import app_home, models_dir
+from .paths import app_home, models_dir, pick_output_dir
 
 
 def _setup_console() -> None:
@@ -113,7 +113,10 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
             continue
 
         doc = build_document(result, path)
-        target_dir = out_dir or path.parent
+        preferred = out_dir or path.parent
+        target_dir = pick_output_dir(preferred)
+        if target_dir.resolve() != preferred.resolve():
+            print(f"  目录不可写，改存到：{target_dir}", file=sys.stderr)
         stem = path.stem
         written = []
         if "json" in formats:

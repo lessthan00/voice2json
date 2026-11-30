@@ -10,6 +10,7 @@
 | 2 | 2026-11-30 19:47 | `round-2` | 打包 exe / 发布目录 |
 | 3 | 2026-11-30 19:55 | `round-3` | JSON Schema / 示例 / 发布校验 |
 | 4 | 2026-11-30 21:15 | `round-4` | WebView2 界面 / FFmpeg 按需下载 |
+| 5 | 2026-11-30 21:45 | `round-5` | 修复只读输出目录导致整批失败 |
 
 ## 2026-11-30 19:20 · 第 0 轮：立项与环境勘察
 
@@ -155,3 +156,32 @@
 - 12 项测试通过。
 
 **产出提交**：`feat(webui): WebView2 界面与 FFmpeg 按需下载`（标签 `round-4`）。
+
+
+## 2026-11-30 21:45 · 第 5 轮：只读输出目录自动回退（1.3.1）
+
+**现象**：真实数据在 `F:\Users\sound2`，转写全部失败：
+
+```
+PermissionError: [Errno 13] Permission denied:
+'F:\Users\sound2\xxx.json.tmp'
+```
+
+**原因**：默认“与源文件同目录”，但该目录只读/无写权限。错误发生在写 `.json.tmp` 时，
+与识别模型无关。
+
+**修复**
+
+- `paths.pick_output_dir()`：对目标目录做真实写入探测（建目录 + 写探针文件）。
+- 不可写时按顺序回退：目标目录 → `%LOCALAPPDATA%\Voice2JSON\outputs` → `%TEMP%\Voice2JSON\outputs`。
+- 每个文件写之前都重新选择目标目录，避免整批失败。
+- 界面日志 + toast 提示实际保存位置；`open_output` 打开最后一次实际目录。
+- CLI 同步处理。
+
+**验证**
+
+- 单元测试新增可写探测与回退（14 passed）。
+- 真实只读 `F:\Users\sound2`：6 个文件成功写入回退目录，0 个 PermissionError；
+  其余文件因人工中止批处理而取消。
+
+**产出提交**：`fix(output): 只读目录自动回退，避免整批失败`（标签 `round-5`）。

@@ -335,6 +335,7 @@ function handleEvent(e) {
     case "download_progress": onDownloadProgress(e); break;
     case "download_done": onDownloadDone(e.kind); break;
     case "download_failed": onDownloadFailed(e.kind, e.error); break;
+    case "output_fallback": toast(e.message, true); break;
   }
 }
 

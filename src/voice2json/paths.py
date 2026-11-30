@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -41,9 +42,37 @@ def models_dir() -> Path:
     return path
 
 
+def is_writable_dir(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / f".v2j_write_{os.getpid()}.tmp"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def pick_output_dir(preferred: Path | None) -> Path:
+    """优先使用指定目录；不可写时回退到应用数据目录或临时目录。"""
+    candidates: list[Path] = []
+    if preferred is not None:
+        candidates.append(Path(preferred))
+    candidates.append(app_home() / "outputs")
+    candidates.append(Path(tempfile.gettempdir()) / "Voice2JSON" / "outputs")
+    for candidate in candidates:
+        if is_writable_dir(candidate):
+            return candidate
+    raise OSError("找不到可写的输出目录")
+
+
 def outputs_dir() -> Path:
     path = app_home() / "outputs"
-    path.mkdir(parents=True, exist_ok=True)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        path = Path(tempfile.gettempdir()) / "Voice2JSON" / "outputs"
+        path.mkdir(parents=True, exist_ok=True)
     return path
 
 

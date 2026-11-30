@@ -19,9 +19,10 @@
 
 ### 直接使用发布包
 
-1. 解压 `Voice2JSON-1.3.0-win64.zip`，双击 `Voice2JSON.exe`。
+1. 解压 `Voice2JSON-1.3.1-win64.zip`，双击 `Voice2JSON.exe`。
 2. 首次使用会提示下载模型（约 540MB）和 FFmpeg（约 37MB），点“开始下载”等待完成。
 3. 把音视频拖进窗口 → 选输出格式 → 开始转写。
+   若源目录不可写，程序会自动改存到 `%LOCALAPPDATA%\Voice2JSON\outputs` 并提示。
 4. 完成后点文件右侧的 ↗ 查看 JSON，或直接打开输出目录。
 
 系统要求：Windows 10/11 x64、Microsoft Edge WebView2 Runtime（Win11 自带）。
@@ -104,7 +105,7 @@ FFmpeg 通过 `imageio-ffmpeg` 轮子获取（单文件 exe），不依赖 GitHu
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 ```
 
-产物：`dist\Voice2JSON\`（约 88MB）与 `dist\Voice2JSON-1.3.0-win64.zip`（约 35MB）。
+产物：`dist\Voice2JSON\`（约 88MB）与 `dist\Voice2JSON-1.3.1-win64.zip`（约 35MB）。
 发布包内**不含** FFmpeg 和模型，首次使用按需下载；也可离线复制（见迁移文档）。
 
 `packaging\Voice2JSON.exe.config` 会随包发布，用于允许 .NET 从云端/受保护路径加载
@@ -137,6 +138,12 @@ voice2json/
 ```
 
 开发过程见 [docs/DEVLOG.md](docs/DEVLOG.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 输出目录说明
+
+默认写回源文件所在目录。若该目录只读（例如只读共享盘、受控目录），程序会先探测，
+自动回退到 `%LOCALAPPDATA%\Voice2JSON\outputs` 或临时目录，并在日志/提示中显示实际路径，
+不会让整批转写失败。也可以在界面里手动选择一个可写目录。
 
 ## 已知限制
 

@@ -56,7 +56,7 @@ Voice2JSON.exe
 | 模型 | `%LOCALAPPDATA%\Voice2JSON\models` |
 | FFmpeg | `%LOCALAPPDATA%\Voice2JSON\bin\ffmpeg.exe` |
 | 设置 | `%LOCALAPPDATA%\Voice2JSON\settings.json` |
-| 默认输出 | 与源文件同目录 |
+| 默认输出 | 与源文件同目录（不可写时自动回退到 `%LOCALAPPDATA%\Voice2JSON\outputs`） |
 
 卸载：删除程序目录与 `%LOCALAPPDATA%\Voice2JSON` 即可。
 
