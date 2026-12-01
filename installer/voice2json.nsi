@@ -5,7 +5,9 @@
 
 !define APP_NAME "Voice2JSON"
 !define APP_TITLE "语记 Voice2JSON"
-!define APP_VERSION "2.1.0"
+!ifndef APP_VERSION
+!define APP_VERSION "2.2.0"
+!endif
 !define APP_PUBLISHER "wsy"
 !define APP_EXE "Voice2JSON.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Voice2JSON"
@@ -49,6 +51,12 @@ LangString DESC_SEC_DESKTOP ${LANG_SIMPCHINESE} "在桌面创建“语记 Voice2
 
 Section "主程序（必需）" SEC_MAIN
   SectionIn RO
+  ; 旧版本仍在运行时会锁住 Voice2JSON.exe，导致静默升级“成功”但文件没被替换
+  nsExec::Exec 'taskkill /IM ${APP_EXE}'
+  Pop $0
+  Sleep 1000
+  nsExec::Exec 'taskkill /F /IM ${APP_EXE}'
+  Pop $0
   SetOutPath "$INSTDIR"
   File /r "..\dist\Voice2JSON\*.*"
 
@@ -88,6 +96,8 @@ Function .onInstSuccess
 FunctionEnd
 
 Section "Uninstall"
+  nsExec::Exec 'taskkill /F /IM ${APP_EXE}'
+  Pop $0
   Delete "$DESKTOP\语记 Voice2JSON.lnk"
   RMDir /r "$SMPROGRAMS\Voice2JSON"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\${APP_EXE}"

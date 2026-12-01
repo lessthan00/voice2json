@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 __app_name__ = "Voice2JSON"
 __app_name_zh__ = "语记"
 

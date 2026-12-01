@@ -249,3 +249,19 @@ PermissionError: [Errno 13] Permission denied:
 - `live_session.py`：双轨流式草稿实时预览（每 ~0.35s 刷新）+ Silero VAD 自然停顿断句 + CT-Transformer 中文标点精修；支持录音过程中无感原地改字、拆分、向上合并、全文查找替换及一键导出 WAV + JSON/TXT/SRT。
 - `win32_input.py` + `overlay.html`：原生 Win32 `RegisterHotKey` 全局快捷键（默认 `Alt+Q`），记忆原焦点窗口句柄，支持置顶悬浮框实时预览修改后按 `Enter` 直接 Unicode 注入上屏。
 - `speaker.py`：纯 NumPy 提取有声帧基频 $F_0$（自相关）、频谱质心、梅尔倒谱共振峰与语速节律，结合停顿轮换规律自动初筛 `A/B/C/D` 对话主体；前端支持段前优先推荐已填人名、`Shift` 连续多选批量指派同一人及 `A/B/C/D` 全局替换为真实人名（后续同声纹自动套用）。
+
+
+## 2026-12-01 16:10 · 第 10 轮：多 ONNX 模型切换（2.2.0）
+
+**完成内容**
+
+- `models.py`：模型清单扩到 7 个 —— 在役 `paraformer-zh` 之外新增 `paraformer-zh-2025`、`paraformer-zh-small`（82MB）、`paraformer-trilingual`（中/粤/英）、`paraformer-streaming`（流式）、`funasr-nano`（Fun-ASR-Nano-2512，Qwen3-0.6B LLM 后端，实验性）；`ModelSpec` 增加 `language` 字段。
+- `engine.py`：`kind` 分派支持 `OnlineRecognizer`（流式 paraformer，解码时尾部补静音）与 `from_funasr_nano`；LLM 后端按 ≤30s 合并成块、块首尾补 0.5s 静音、`max_new_tokens=128`，修掉短音频复读幻觉；nano 不再叠加 CT-Transformer 标点（自带标点，否则出现「，，」「，。」）。
+- 修复 `sense-voice-small` 长期不可用：原清单仓库名 `...-int8-2024-07-17` 在 HF 上不存在（401），改用 `...-int8-2025-09-09` 并写死真实字节数。
+- `tools/model_matrix.py`：逐模型「下载 → 加载 → 转写 → 报告耗时/RTF/文本」自检脚本。
+- 版本号收敛到 `pyproject.toml` 单一来源：`build_exe.ps1` 自动生成 `version_info.txt`、命名 zip，`build_installer.ps1` 通过 `/DAPP_VERSION` 传参，安装包与 exe 文件属性不再手写漂移。
+
+**自检结果（5.61s 中文样本，4 线程）**
+
+- Paraformer 五款 + SenseVoice：全部识别正确，RTF 0.05–0.18，加载 2.7–4.8s。
+- Fun-ASR-Nano：RTF 0.57（5.6s 音频 3.2s），短句偶有漏字，长音频更稳；已在界面标注「实验」。

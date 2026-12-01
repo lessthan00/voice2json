@@ -17,7 +17,7 @@ import pytest
 
 
 def test_version_and_custom_terms():
-    assert __version__ == "2.1.0"
+    assert __version__ == "2.2.0"
     terms = parse_custom_terms("建工合同=建设工程施工合同\n# 注释\n要数式->要素式")
     assert terms == {"建工合同": "建设工程施工合同", "要数式": "要素式"}
 
@@ -135,7 +135,7 @@ def test_webapi_bootstrap_and_doc_roundtrip(tmp_path: Path, monkeypatch):
     api = WebAPI()
     try:
         boot = api.bootstrap()
-        assert boot["version"] == "2.1.0"
+        assert boot["version"] == "2.2.0"
         assert "audio_devices" in boot
         assert "live" in boot
 

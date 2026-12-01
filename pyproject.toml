@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voice2json"
-version = "2.1.0"
+version = "2.2.0"
 description = "本地离线中文实时语音转文字、声学对话分人(A/B/C/D)、全局热键语音输入与文件批量转写（输出 AI 友好 JSON）"
 readme = "README.md"
 requires-python = ">=3.10"
