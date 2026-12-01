@@ -3,11 +3,35 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 import traceback
 from pathlib import Path
 
 CLI_COMMANDS = frozenset({"transcribe", "t", "models", "doctor", "--help", "-h", "--version"})
+
+
+def _prepare_frozen_runtime() -> None:
+    """打包态：让 .NET（pythonnet）找到 python3XX.dll。
+
+    PyInstaller 6 的 onedir 布局把 python312.dll 收进了 `_internal/`，而 pythonnet
+    通过 LoadLibrary 的默认搜索顺序（exe 目录 + PATH）查找 Python DLL，不会搜索
+    `_internal/`，于是弹出“找不到指定模块 python312.dll”（WinError 126）。
+
+    这里显式设置 PYTHONNET_PYDLL，并把打包目录并入 PATH 兜底其他原生依赖。
+    必须在导入 webview / pythonnet 之前调用。
+    """
+    if not getattr(sys, "frozen", False):
+        return
+
+    base = Path(getattr(sys, "_MEIPASS", "") or Path(sys.executable).parent)
+    path = os.environ.get("PATH", "")
+    if str(base) not in path.split(os.pathsep):
+        os.environ["PATH"] = f"{base}{os.pathsep}{path}" if path else str(base)
+
+    dll = base / f"python{sys.version_info.major}{sys.version_info.minor}.dll"
+    if dll.is_file():
+        os.environ.setdefault("PYTHONNET_PYDLL", str(dll))
 
 
 def _crashes(text: str) -> None:
@@ -66,6 +90,7 @@ def _selftest(argv: list[str]) -> int:
 
 
 def main() -> int:
+    _prepare_frozen_runtime()
     if len(sys.argv) > 1 and "--selftest" in sys.argv:
         return _selftest(sys.argv)
     if len(sys.argv) > 1 and sys.argv[1] in CLI_COMMANDS:
