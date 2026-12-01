@@ -45,6 +45,12 @@
 
 模型以 `ModelSpec` 清单形式声明在 `src/voice2json/models.py`，新增任何 sherpa-onnx 支持的 ONNX 模型只需加一条清单 +（换架构时）在 `engine.py` 加一个构造分支；`python tools/model_matrix.py` 可逐个下载并自检。
 
+<mark>paraformer-zh：中文离线批量转写的成熟基线，通用普通话场景可用，但体积和速度在组内不占优。</mark>
+<mark>paraformer-zh-2025：四川话/川渝方言专用模型，只适合川渝方言音频，不要当通用普通话模型用。</mark>
+<mark>paraformer-zh-small：资源受限环境下的离线中文转写首选，体积最小、速度最快。</mark>
+<mark>paraformer-trilingual：中、粤、英三语混合识别场景适用；纯普通话场景功能冗余，体积也偏大。</mark>
+<mark>paraformer-streaming：实时流式字幕、边说边出字场景适用；离线批量文件转写不是它的目标场景。</mark>
+
 ## 源码开发与重新打包
 
 完整工程源码位于 `D:\自动化\Voice2JSON_src`：
