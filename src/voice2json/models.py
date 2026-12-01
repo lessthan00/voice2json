@@ -35,6 +35,7 @@ class ModelSpec:
     files: tuple[tuple[str, int], ...]
     approx_mb: int
     recommended: bool = False
+    language: str = "zh"
 
     def dest_dir(self, root: Path) -> Path:
         return Path(root) / self.key
@@ -63,17 +64,89 @@ PARAFORMER = ModelSpec(
 
 SENSE_VOICE = ModelSpec(
     key="sense-voice-small",
-    title="SenseVoice 小模型（更快·中英粤）",
+    title="SenseVoice 小模型（中英粤日韩）",
     description="支持中英日韩粤，速度约为大模型的 2-3 倍，实时延迟更低；中文专业术语略逊于 Paraformer。",
-    repo="csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+    repo="csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09",
     kind="sense_voice",
-    files=(("model.int8.onnx", 0), ("tokens.txt", 0)),
-    approx_mb=234,
+    files=(("model.int8.onnx", 237115547), ("tokens.txt", 315894)),
+    approx_mb=237,
+    language="auto",
+)
+
+# ---- 同一 sherpa-onnx 引擎下可替换的其他 FunASR / Paraformer 系 ONNX 模型 ----
+
+PARAFORMER_2025 = ModelSpec(
+    key="paraformer-zh-2025",
+    title="Paraformer 2025 版（快·准）",
+    description="FunASR 2025-10 新版权重，与现役 Paraformer 同架构，中文专有名词与标点更稳。",
+    repo="csukuangfj/sherpa-onnx-paraformer-zh-int8-2025-10-07",
+    kind="paraformer",
+    files=(("model.int8.onnx", 238429929), ("tokens.txt", 75756)),
+    approx_mb=238,
+)
+
+PARAFORMER_SMALL = ModelSpec(
+    key="paraformer-zh-small",
+    title="Paraformer 小模型（极速）",
+    description="82MB 轻量版，实时转写首字更快、低配机器更跟手，精度略低于大模型。",
+    repo="csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09",
+    kind="paraformer",
+    files=(("model.int8.onnx", 81828675), ("tokens.txt", 75352)),
+    approx_mb=82,
+)
+
+PARAFORMER_TRILINGUAL = ModelSpec(
+    key="paraformer-trilingual",
+    title="Paraformer 三语（中·粤·英）",
+    description="中文 / 粤语 / 英文三语种，适合粤语会议与中英混说场景。",
+    repo="csukuangfj/sherpa-onnx-paraformer-trilingual-zh-cantonese-en",
+    kind="paraformer",
+    files=(("model.int8.onnx", 244684152), ("tokens.txt", 118931)),
+    approx_mb=245,
+    language="auto",
+)
+
+PARAFORMER_STREAMING = ModelSpec(
+    key="paraformer-streaming",
+    title="Paraformer 流式（中英）",
+    description="流式 Paraformer，编码器/解码器分离，实时转写延迟更低；文件转写同样可用。",
+    repo="csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en",
+    kind="paraformer_streaming",
+    files=(
+        ("encoder.int8.onnx", 165462184),
+        ("decoder.int8.onnx", 71664561),
+        ("tokens.txt", 75756),
+    ),
+    approx_mb=237,
+    language="auto",
+)
+
+FUNASR_NANO = ModelSpec(
+    key="funasr-nano",
+    title="Fun-ASR-Nano（中英日·LLM·实验）",
+    description="FunASR 官方 Fun-ASR-Nano-2512，Qwen3-0.6B LLM 后端，长音频上下文纠错强；体积大、CPU 上约为 Paraformer 的 3-5 倍耗时，短音频偶有幻觉，建议长录音使用。",
+    repo="csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30",
+    kind="funasr_nano",
+    files=(
+        ("encoder_adaptor.int8.onnx", 237792748),
+        ("llm.int8.onnx", 600356593),
+        ("embedding.int8.onnx", 155584380),
+        ("Qwen3-0.6B/tokenizer.json", 11422654),
+        ("Qwen3-0.6B/vocab.json", 2776833),
+        ("Qwen3-0.6B/merges.txt", 1671853),
+    ),
+    approx_mb=1010,
+    language="auto",
 )
 
 MODELS: dict[str, ModelSpec] = {
     PARAFORMER.key: PARAFORMER,
+    PARAFORMER_2025.key: PARAFORMER_2025,
+    PARAFORMER_SMALL.key: PARAFORMER_SMALL,
+    PARAFORMER_TRILINGUAL.key: PARAFORMER_TRILINGUAL,
+    PARAFORMER_STREAMING.key: PARAFORMER_STREAMING,
     SENSE_VOICE.key: SENSE_VOICE,
+    FUNASR_NANO.key: FUNASR_NANO,
 }
 
 PUNCT = AuxSpec(

@@ -29,6 +29,22 @@
 2. 首次使用若尚未下载离线模型（约 540MB，含 Paraformer-large + 中文标点 + VAD），点击提示框「开始下载」（国内 `hf-mirror` 多线程高速下载，下载一次后永久离线可用）。
 3. 顶部切换「🎙️ 实时语音转写」、「📁 文件批量转写」或「⌨️ 全局热键与词库」即可使用。
 
+## 可选识别模型（全部 ONNX，离线 CPU）
+
+在「引擎与输出设置 → 中文识别模型」里切换，缺什么点「下载/校验模型」按需下载（hf-mirror）。
+
+| 模型 | 体积 | 说明 |
+|---|---|---|
+| `paraformer-zh`（默认） | 243MB | Paraformer-large 中文，精度与标点最稳 |
+| `paraformer-zh-2025` | 238MB | 2025-10 新版权重，同架构升级 |
+| `paraformer-zh-small` | 82MB | 轻量版，实时首字更快 |
+| `paraformer-trilingual` | 245MB | 中 / 粤 / 英三语 |
+| `paraformer-streaming` | 237MB | 流式 Paraformer，延迟更低 |
+| `sense-voice-small` | 237MB | SenseVoice，中英日韩粤，速度约 2-3 倍 |
+| `funasr-nano` | 1010MB | Fun-ASR-Nano-2512（LLM 后端），长音频上下文强，CPU 上慢且短音频偶有幻觉，实验性 |
+
+模型以 `ModelSpec` 清单形式声明在 `src/voice2json/models.py`，新增任何 sherpa-onnx 支持的 ONNX 模型只需加一条清单 +（换架构时）在 `engine.py` 加一个构造分支；`python tools/model_matrix.py` 可逐个下载并自检。
+
 ## 源码开发与重新打包
 
 完整工程源码位于 `D:\自动化\Voice2JSON_src`：

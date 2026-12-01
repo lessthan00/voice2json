@@ -22,6 +22,9 @@ from .speaker import SpeakerTracker
 
 ProgressFn = Callable[[float, str], None]
 
+#: models.py 中的 kind → engine 里已实现的识别器构造方式
+SUPPORTED_KINDS = frozenset({"paraformer", "sense_voice", "paraformer_streaming", "funasr_nano"})
+
 
 class TranscriptionError(RuntimeError):
     """转写过程中的可预期错误。"""
@@ -108,6 +111,7 @@ class Transcriber:
         self.log = log or (lambda _msg: None)
 
         self._recognizer: sherpa_onnx.OfflineRecognizer | None = None
+        self._online: sherpa_onnx.OnlineRecognizer | None = None
         self._vad: sherpa_onnx.VoiceActivityDetector | None = None
         self._punc: sherpa_onnx.OfflinePunctuation | None = None
         self._loaded = False
@@ -135,12 +139,12 @@ class Transcriber:
             )
 
             self.log(f"加载识别模型 {self.spec.title}…")
-            model_file = str(self.store.model_path(self.model_key, "model.int8.onnx"))
             tokens_file = str(self.store.model_path(self.model_key, "tokens.txt"))
+            kind = self.spec.kind
 
-            if self.spec.kind == "paraformer":
+            if kind == "paraformer":
                 self._recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(
-                    paraformer=model_file,
+                    paraformer=str(self.store.model_path(self.model_key, "model.int8.onnx")),
                     tokens=tokens_file,
                     num_threads=self.num_threads,
                     sample_rate=SAMPLE_RATE,
@@ -149,10 +153,39 @@ class Transcriber:
                     debug=False,
                     provider="cpu",
                 )
-            elif self.spec.kind == "sense_voice":
+            elif kind == "paraformer_streaming":
+                self._online = sherpa_onnx.OnlineRecognizer.from_paraformer(
+                    tokens=tokens_file,
+                    encoder=str(self.store.model_path(self.model_key, "encoder.int8.onnx")),
+                    decoder=str(self.store.model_path(self.model_key, "decoder.int8.onnx")),
+                    num_threads=self.num_threads,
+                    sample_rate=SAMPLE_RATE,
+                    feature_dim=80,
+                    decoding_method="greedy_search",
+                    debug=False,
+                    provider="cpu",
+                )
+            elif kind == "funasr_nano":
+                model_dir = self.store.model_dir(self.model_key)
+                self._recognizer = sherpa_onnx.OfflineRecognizer.from_funasr_nano(
+                    encoder_adaptor=str(model_dir / "encoder_adaptor.int8.onnx"),
+                    llm=str(model_dir / "llm.int8.onnx"),
+                    embedding=str(model_dir / "embedding.int8.onnx"),
+                    tokenizer=str(model_dir / "Qwen3-0.6B"),
+                    num_threads=self.num_threads,
+                    sample_rate=SAMPLE_RATE,
+                    feature_dim=80,
+                    decoding_method="greedy_search",
+                    debug=False,
+                    provider="cpu",
+                    itn=True,
+                    # 512 时短音频容易退化成复读，128 足够且稳定
+                    max_new_tokens=128,
+                )
+            elif kind == "sense_voice":
                 try:
                     self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-                        model=model_file,
+                        model=str(self.store.model_path(self.model_key, "model.int8.onnx")),
                         tokens=tokens_file,
                         num_threads=self.num_threads,
                         use_itn=self.use_itn,
@@ -162,7 +195,7 @@ class Transcriber:
                     )
                 except TypeError:
                     self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-                        model=model_file,
+                        model=str(self.store.model_path(self.model_key, "model.int8.onnx")),
                         tokens=tokens_file,
                         num_threads=self.num_threads,
                         use_itn=self.use_itn,
@@ -170,7 +203,9 @@ class Transcriber:
                         provider="cpu",
                     )
             else:
-                raise TranscriptionError(f"不支持的模型类型: {self.spec.kind}")
+                raise TranscriptionError(
+                    f"不支持的模型类型: {kind}（已支持：{', '.join(sorted(SUPPORTED_KINDS))}）"
+                )
 
             if self.enable_punct:
                 punct_onnx = self.store.root / "punct" / "model.onnx"
@@ -225,16 +260,31 @@ class Transcriber:
         """线程安全解码一段 16kHz float32 单声道样本。实时草稿预览可传 apply_punct=False 提速。"""
         if not self._loaded:
             self.load()
-        assert self._recognizer is not None
+        if self._recognizer is None and self._online is None:
+            raise TranscriptionError("识别器未初始化")
         if audio.size < int(SAMPLE_RATE * 0.08):
             return ""
         samples = np.asarray(audio, dtype=np.float32)
         use_punct = self.enable_punct if apply_punct is None else (apply_punct and self.enable_punct)
+        if self.spec.kind == "funasr_nano":
+            # LLM 后端自带标点，再叠 CT-Transformer 会出现「，，」「，。」
+            use_punct = False
         with self._decode_lock:
-            stream = self._recognizer.create_stream()
-            stream.accept_waveform(SAMPLE_RATE, samples)
-            self._recognizer.decode_stream(stream)
-            text = (stream.result.text or "").strip()
+            if self._online is not None:
+                stream = self._online.create_stream()
+                # 流式模型按块解码，尾部补 0.66s 静音让最后一块吐出
+                tail = np.zeros(int(SAMPLE_RATE * 0.66), dtype=np.float32)
+                stream.accept_waveform(SAMPLE_RATE, np.concatenate([samples, tail]))
+                while self._online.is_ready(stream):
+                    self._online.decode_stream(stream)
+                raw = self._online.get_result(stream)
+                text = (raw if isinstance(raw, str) else getattr(raw, "text", "") or "").strip()
+            else:
+                assert self._recognizer is not None
+                stream = self._recognizer.create_stream()
+                stream.accept_waveform(SAMPLE_RATE, samples)
+                self._recognizer.decode_stream(stream)
+                text = (stream.result.text or "").strip()
             if text and use_punct and self._punc is not None:
                 try:
                     text = self._punc.add_punctuation(text).strip()
@@ -288,6 +338,43 @@ class Transcriber:
         window = int(self._vad.config.silero_vad.window_size) or 512
         segments: list[Segment] = []
         spk_tracker = SpeakerTracker(max_speakers=6)
+        # LLM 系模型（Fun-ASR-Nano）在 2-3 秒的短句上容易幻觉，按 ≤18s 合并成块再解码
+        merge_blocks = self.spec.kind == "funasr_nano"
+        pending: list[tuple[float, float, np.ndarray]] = []
+        block_span_sec = 30.0
+
+        def emit(start_sec: float, end_sec: float, seg_samples: np.ndarray) -> None:
+            text = self.decode_samples(seg_samples, replacements=replacements)
+            if text:
+                cl_code, spk_name = spk_tracker.assign(seg_samples, start_sec, end_sec)
+                segments.append(
+                    Segment(
+                        start=round(start_sec, 2),
+                        end=round(end_sec, 2),
+                        text=text,
+                        speaker=spk_name,
+                        speaker_cluster=cl_code,
+                    )
+                )
+
+        def flush_pending(force: bool) -> None:
+            while pending:
+                start_sec = pending[0][0]
+                take: list[tuple[float, float, np.ndarray]] = []
+                for item in pending:
+                    if take and (item[1] - start_sec) > block_span_sec:
+                        break
+                    take.append(item)
+                if not force and len(take) == len(pending):
+                    return
+                del pending[: len(take)]
+                end_sec = take[-1][1]
+                # 用原始音频切片（保留自然停顿），首尾补 0.5s 静音——LLM 后端在“砍头去尾”的
+                # 纯语音片段上容易崩成复读，补静音后稳定
+                lo = max(0, int(start_sec * SAMPLE_RATE))
+                hi = min(samples.size, int(round(end_sec * SAMPLE_RATE)))
+                pad = np.zeros(int(SAMPLE_RATE * 0.5), dtype=np.float32)
+                emit(start_sec, end_sec, np.concatenate([pad, samples[lo:hi], pad]))
 
         def drain() -> None:
             while not self._vad.empty():
@@ -297,18 +384,11 @@ class Transcriber:
                 seg_samples = np.asarray(seg.samples, dtype=np.float32)
                 end_sec = start_sec + (float(seg_samples.size) / float(SAMPLE_RATE))
                 self._vad.pop()
-                text = self.decode_samples(seg_samples, replacements=replacements)
-                if text:
-                    cl_code, spk_name = spk_tracker.assign(seg_samples, start_sec, end_sec)
-                    segments.append(
-                        Segment(
-                            start=round(start_sec, 2),
-                            end=round(end_sec, 2),
-                            text=text,
-                            speaker=spk_name,
-                            speaker_cluster=cl_code,
-                        )
-                    )
+                if merge_blocks:
+                    pending.append((start_sec, end_sec, seg_samples))
+                    flush_pending(force=False)
+                    continue
+                emit(start_sec, end_sec, seg_samples)
 
         last_ui = 0.0
         for offset in range(0, samples.size, window):
@@ -330,14 +410,17 @@ class Transcriber:
 
         self._vad.flush()
         drain()
+        flush_pending(force=True)
 
         warnings: list[str] = []
         if not segments:
             warnings.append("没有检测到有效语音，可能是纯音乐、静音或音量过低。")
+        if merge_blocks:
+            warnings.append("该模型按 ≤30 秒合并成块转写，时间轴粒度较粗。")
 
         report(96.0, "整理结果")
         elapsed = time.monotonic() - t0
-        lang = "auto" if self.spec.kind == "sense_voice" else "zh"
+        lang = self.spec.language
         report(100.0, "完成")
         return TranscriptionResult(
             segments=segments,
