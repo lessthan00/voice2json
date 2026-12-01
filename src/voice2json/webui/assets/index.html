@@ -11,16 +11,135 @@
   <header class="topbar">
     <div class="brand">
       <img class="logo" src="icon.png" alt="">
-      <div><h1>语记 <span>Voice2JSON</span></h1><p>本地离线 · 中文转写 · 输出 AI 友好的 JSON</p></div>
+      <div>
+        <h1>语记 <span>Voice2JSON</span> <small class="ver-tag">2.1</small></h1>
+        <p>本地离线 · 中文实时语音转写 · 边录边改交互 · 全局语音输入</p>
+      </div>
     </div>
+
+    <nav class="mode-nav">
+      <button class="nav-btn active" data-view="live">🎙️ 实时语音转写</button>
+      <button class="nav-btn" data-view="files">📁 文件批量转写</button>
+      <button class="nav-btn" data-view="hotkey">⌨️ 全局热键与词库</button>
+    </nav>
+
     <div class="top-actions">
+      <div id="hotkeyPill" class="pill ready" title="在任意软件按下快捷键即可实时语音输入"><i></i><span>热键 Alt+Q</span></div>
       <div id="modelPill" class="pill checking"><i></i><span>检查模型…</span></div>
       <button id="aboutBtn" class="icon-btn" title="关于">?</button>
     </div>
   </header>
 
   <main class="grid">
-    <section class="card queue-card">
+    <!-- ==================== 视图 1：实时语音转写与可交互编辑 ==================== -->
+    <section id="viewLive" class="card main-card">
+      <div class="live-toolbar">
+        <div class="source-group">
+          <label class="src-chip"><input type="radio" name="liveSrc" value="mic" checked><span>🎤 麦克风</span></label>
+          <label class="src-chip"><input type="radio" name="liveSrc" value="loopback"><span>🔊 电脑系统内录</span></label>
+          <label class="src-chip"><input type="radio" name="liveSrc" value="both"><span>🎧 麦+内录双录</span></label>
+        </div>
+        <div class="device-selects">
+          <select id="micSelect" class="select compact" title="选择麦克风设备"></select>
+          <select id="loopSelect" class="select compact hidden" title="选择电脑系统声音（内录）设备"></select>
+          <button id="refreshDevBtn" class="btn ghost icon-only" title="刷新音频设备">↻</button>
+        </div>
+      </div>
+
+      <div class="live-control-strip">
+        <div class="rec-controls">
+          <button id="liveStartBtn" class="btn primary rec-btn">● 开始实时转写</button>
+          <button id="livePauseBtn" class="btn ghost hidden">⏸ 暂停</button>
+          <button id="liveCommitBtn" class="btn ghost hidden" title="立刻将当前正在说的话断句并加标点">↵ 立即断句</button>
+          <button id="liveStopBtn" class="btn danger-inline hidden">■ 结束录音</button>
+        </div>
+        <div class="meter-cluster">
+          <span id="liveStateBadge" class="state-badge idle">待机</span>
+          <span id="liveTimer" class="mono-timer">00:00</span>
+          <div class="vu-track" title="实时输入音量"><i id="liveVuBar"></i></div>
+          <span id="liveStatsMeta" class="meta">0 段 · 0 字</span>
+        </div>
+      </div>
+
+      <div class="editor-subbar">
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-editmode="segments">分段交互校对（边录边改 · 分主体）</button>
+          <button class="sub-tab" data-editmode="fulltext">全文自由编辑</button>
+        </div>
+        <div class="editor-tools">
+          <button id="selectAllSegBtn" class="btn ghost tiny" title="全选或取消全选所有段落以便批量改说话人">☑ 全选段落</button>
+          <button id="toggleRosterBtn" class="btn ghost tiny">👥 主体名册(A/B/C/D)</button>
+          <button id="toggleReplaceBtn" class="btn ghost tiny">🔍 查找替换</button>
+          <button id="insertSegBtn" class="btn ghost tiny">＋ 插入段落</button>
+          <label class="auto-scroll-chk"><input type="checkbox" id="autoScrollChk" checked><span>跟随最新</span></label>
+        </div>
+      </div>
+
+      <!-- 对话主体 A/B/C/D 一键改真名名册栏 -->
+      <div id="speakerRosterBar" class="roster-bar hidden">
+        <span class="roster-title">👥 对话主体初筛（输入真名按回车即可全局替换 A/B/C/D，后续同声纹自动套用）：</span>
+        <div id="rosterItems" class="roster-items"></div>
+      </div>
+
+      <!-- 勾选/Shift 多选后的批量指派同一个人操作条 -->
+      <div id="batchSpeakerBar" class="batch-spk-bar hidden">
+        <div class="batch-left">
+          <b id="batchCountTxt">已选 0 段</b>
+          <span>→ 批量设为同一人（优先已填人名）：</span>
+          <div id="batchPriorityBtns" class="batch-prio-btns"></div>
+        </div>
+        <div class="batch-right">
+          <input id="batchCustomSpkInput" class="input compact" style="width:130px;" placeholder="或输入新人名…">
+          <button id="batchApplyBtn" class="btn primary tiny">确定指派</button>
+          <button id="batchClearSelBtn" class="btn ghost tiny">取消勾选</button>
+        </div>
+      </div>
+
+      <div id="replaceBar" class="replace-bar hidden">
+        <input id="findInput" class="input compact" placeholder="查找错词（如：建工合同）">
+        <span>→</span>
+        <input id="replaceInput" class="input compact" placeholder="替换为（如：建设工程施工合同）">
+        <label class="auto-scroll-chk" title="加入个人纠错词表，后续实时识别自动替换"><input type="checkbox" id="rememberTermChk" checked><span>记住纠错</span></label>
+        <button id="doReplaceBtn" class="btn primary tiny">全部替换</button>
+      </div>
+
+      <!-- 分段交互编辑画布 -->
+      <div id="segCanvas" class="transcript-canvas">
+        <div id="liveEmptyHint" class="empty-live">
+          <div class="empty-icon">🎙️</div>
+          <h3>点击上方「开始实时转写」即可边说边出字</h3>
+          <p>支持<b>麦克风说话</b>与<b>电脑系统内录</b>（线上会议、网课、视频播放声音直接实时转中文）。<br>
+          录音过程中，任意已生成的句子均可<b>直接点击修改、按光标拆分、向上合并或删除</b>，绝不打断正在进行的实时识别。</p>
+        </div>
+        <div id="liveSegList" class="seg-list"></div>
+        <div id="livePartialBox" class="partial-card hidden">
+          <span class="pulse-dot"></span>
+          <span class="partial-tag">实时流式识别：</span>
+          <span id="livePartialText" class="partial-content">正在聆听…</span>
+        </div>
+      </div>
+
+      <!-- 全文自由编辑画布 -->
+      <div id="fullTextCanvas" class="transcript-canvas hidden">
+        <textarea id="fullTextEditor" class="full-textarea" placeholder="全文内容将在此实时汇总，您可以像记事本一样自由编辑修改…"></textarea>
+        <div id="fullPartialHint" class="partial-inline hidden"></div>
+      </div>
+
+      <div class="live-footer">
+        <div class="export-left">
+          <input id="liveTitleInput" class="input compact" style="width:190px;" placeholder="保存文件名（留空按时间命名）">
+          <label class="auto-scroll-chk"><input type="checkbox" id="saveWavChk" checked><span>同存 WAV 录音</span></label>
+        </div>
+        <div class="export-actions">
+          <button id="liveClearBtn" class="btn ghost subtle">清空内容</button>
+          <button id="liveCopyBtn" class="btn ghost">📋 复制全文</button>
+          <button id="liveExportBtn" class="btn primary">💾 保存导出 (JSON/TXT/SRT)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：文件批量转写（完整保留 + 可视化校对） ==================== -->
+    <section id="viewFiles" class="card main-card hidden">
       <div class="card-head">
         <div class="head-title"><h2>文件队列</h2><span id="queueMeta" class="meta">0 个文件</span></div>
         <div class="head-actions">
@@ -33,48 +152,105 @@
         <div class="drop-inner">
           <div class="drop-icon">↑</div>
           <h3>把音频 / 视频拖到这里</h3>
-          <p>支持 mp3 · m4a · wav · flac · mp4 · mov，可批量</p>
+          <p>支持 mp3 · m4a · wav · flac · mp4 · mov，自动按短到长批量转写</p>
           <button id="pickBtn" class="btn primary small">选择文件</button>
         </div>
       </div>
       <div id="filesWrap" class="files-wrap hidden"><div id="files" class="files"></div></div>
     </section>
 
+    <!-- ==================== 视图 3：全局快捷键随处语音输入 + 个人纠错词库 ==================== -->
+    <section id="viewHotkey" class="card main-card hidden">
+      <div class="hotkey-grid">
+        <div class="hk-section">
+          <h2>⌨️ 全局快捷键随处语音输入</h2>
+          <p class="section-desc">在 Word、WPS、微信、浏览器等任意窗口按下全局快捷键，即可弹出实时语音预览框，边说边看、可修改错字后按 <b>Enter</b> 直接输入到原光标处。</p>
+
+          <label class="switch"><input type="checkbox" id="hkEnableChk" checked><span>启用全局语音输入快捷键</span></label>
+
+          <label class="field-label" style="margin-top:12px;">触发快捷键（点击输入框后直接按下键盘组合录制，或选预设）</label>
+          <div class="hk-row">
+            <input id="hkInput" class="input mono" readonly value="Alt+Q" title="点击此处后直接按下组合键">
+            <button class="btn ghost tiny hk-preset" data-hk="Alt+Q">Alt+Q</button>
+            <button class="btn ghost tiny hk-preset" data-hk="F8">F8</button>
+            <button class="btn ghost tiny hk-preset" data-hk="Alt+Space">Alt+Space</button>
+            <button class="btn ghost tiny hk-preset" data-hk="Ctrl+Shift+Space">Ctrl+Shift+Space</button>
+          </div>
+          <p id="hkStatusHint" class="hint ready">✓ 快捷键已生效</p>
+
+          <div class="two-col" style="margin-top:10px;">
+            <div>
+              <label class="field-label">停止录音后的交互方式</label>
+              <select id="hkModeSelect" class="select">
+                <option value="edit_confirm">✏️ 实时预览 · 可修改后按 Enter 上屏（推荐）</option>
+                <option value="direct">⚡ 极速直输 · 再按快捷键立即输入光标处</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">快捷键默认采集音源</label>
+              <select id="hkSourceSelect" class="select">
+                <option value="mic">🎤 麦克风（口述打字）</option>
+                <option value="loopback">🔊 电脑系统内录</option>
+                <option value="both">🎧 麦克风 + 系统内录</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top:14px;">
+            <button id="testPopupBtn" class="btn primary small">🚀 立即呼出语音输入悬浮窗体验</button>
+          </div>
+        </div>
+
+        <div class="hk-section">
+          <h2>📚 个人专属术语 / 同音字自动纠错词表</h2>
+          <p class="section-desc">每行一条 <code>易错词=正确词</code>（例如当事人姓名、律所名称、建设工程与法律专业术语），实时转写与文件转写均自动生效。</p>
+          <textarea id="customTermsInput" class="terms-textarea" placeholder="示例（每行一条）：&#10;建工合同=建设工程施工合同&#10;要数式起诉状=要素式起诉状&#10;解除劳动和同=解除劳动合同"></textarea>
+          <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+            <button id="saveTermsBtn" class="btn ghost small">保存词表设置</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 右侧通用模型与导出参数栏 ==================== -->
     <aside class="side">
       <section class="card settings-card">
-        <h2>转写设置</h2>
+        <h2>引擎与输出设置</h2>
         <div class="settings-scroll">
-          <label class="field-label">识别模型</label>
+          <label class="field-label">中文识别模型</label>
           <select id="modelSelect" class="select"></select>
           <p id="modelHint" class="hint"></p>
-          <button id="modelDownloadBtn" class="link">下载 / 更新模型</button>
+          <button id="modelDownloadBtn" class="link">下载 / 校验模型</button>
           <div class="hr"></div>
-          <span class="field-label">输出格式</span>
+          <span class="field-label">导出文件格式</span>
           <div class="chips">
             <label class="chip"><input type="checkbox" id="fmtJson" checked><span>JSON</span></label>
-            <label class="chip"><input type="checkbox" id="fmtTxt"><span>TXT</span></label>
+            <label class="chip"><input type="checkbox" id="fmtTxt" checked><span>TXT</span></label>
             <label class="chip"><input type="checkbox" id="fmtSrt"><span>SRT</span></label>
           </div>
-          <label class="field-label">输出目录</label>
+          <label class="field-label">保存输出目录</label>
           <div class="path-row">
-            <input id="outDir" class="input mono" readonly placeholder="与源文件同目录">
+            <input id="outDir" class="input mono" readonly placeholder="默认目录（自动可写回退）">
             <button id="browseBtn" class="btn ghost icon-only" title="选择输出目录">…</button>
             <button id="openOutputBtn" class="btn ghost icon-only" title="打开输出目录">↗</button>
           </div>
           <div class="hr"></div>
-          <div class="row-between"><span class="field-label no-margin">CPU 线程</span>
-            <input id="threadsInput" class="input number" type="number" min="1" max="16" value="4"></div>
-          <label class="switch"><input type="checkbox" id="punctInput" checked><span>标点恢复（推荐）</span></label>
-          <label class="switch"><input type="checkbox" id="openAfterInput"><span>完成后打开输出目录</span></label>
+          <div class="row-between">
+            <span class="field-label no-margin">CPU 推理线程</span>
+            <input id="threadsInput" class="input number" type="number" min="1" max="16" value="4">
+          </div>
+          <label class="switch"><input type="checkbox" id="punctInput" checked><span>智能中文标点恢复（推荐）</span></label>
+          <label class="switch"><input type="checkbox" id="openAfterInput"><span>导出完成后自动打开目录</span></label>
         </div>
-        <div class="settings-foot">
-          <button id="startBtn" class="btn primary big">开始转写</button>
+        <div id="batchFoot" class="settings-foot hidden">
+          <button id="startBtn" class="btn primary big">开始批量转写</button>
           <button id="cancelBtn" class="btn danger big hidden">取消当前任务</button>
         </div>
       </section>
+
       <section id="decoderCard" class="card decoder hidden">
         <div class="decoder-icon">FF</div>
-        <div class="decoder-text"><b>需要下载解码器</b><p>FFmpeg 约 37MB，自动多源下载</p></div>
+        <div class="decoder-text"><b>音视频文件需解码器</b><p>FFmpeg 约 37MB（实时录音无需此项）</p></div>
         <button id="decoderBtn" class="btn primary small">下载</button>
       </section>
     </aside>
@@ -82,17 +258,37 @@
 
   <section class="card console-card">
     <div class="console-head">
-      <div class="tabs"><button class="tab active" data-tab="log">运行日志</button><button class="tab" data-tab="preview">JSON 预览</button></div>
+      <div class="tabs">
+        <button class="tab active" data-tab="log">运行日志</button>
+        <button class="tab" data-tab="preview">JSON 预览</button>
+        <button class="tab" data-tab="docedit">文件结果精修</button>
+      </div>
       <div class="console-status"><span id="statusText">就绪</span><div class="overall"><i id="bar"></i></div></div>
     </div>
     <div class="console-body">
       <pre id="log" class="pane"></pre>
-      <pre id="preview" class="pane hidden">完成一个文件后，这里显示 JSON。</pre>
+      <pre id="preview" class="pane hidden">完成转写或导出后，这里可查看标准 JSON。</pre>
+      <div id="docedit" class="pane doc-edit-pane hidden">
+        <div class="doc-edit-head">
+          <span id="docEditPath" class="mono">在「文件批量转写」点击已完成文件右侧的 ↗ 即可在此修改说话人、替换 A/B/C/D 并回写保存。</span>
+          <div id="docQuickRename" class="doc-quick-rename hidden">
+            <input id="docOldSpk" class="input compact" style="width:82px;" placeholder="原代号(如A)">
+            <span>→</span>
+            <input id="docNewSpk" class="input compact" style="width:110px;" placeholder="替换为具体人名">
+            <button id="docReplaceSpkBtn" class="btn ghost tiny">批量改人名</button>
+            <button id="saveDocEditBtn" class="btn primary tiny">💾 保存修改到文件</button>
+          </div>
+        </div>
+        <div id="docEditRows" class="doc-edit-rows"></div>
+      </div>
     </div>
   </section>
 </div>
 
-<div id="dropOverlay" class="drop-overlay hidden"><div>松开以添加文件</div></div>
+<!-- 段前说话人优先推荐弹出菜单 -->
+<div id="spkQuickMenu" class="spk-popup hidden"></div>
+
+<div id="dropOverlay" class="drop-overlay hidden"><div>松开以添加音视频文件到批量转写队列</div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="modal" class="modal hidden"><div class="modal-card">
   <h3 id="modalTitle"></h3><div id="modalBody" class="modal-body"></div><div id="modalActions" class="modal-actions"></div>

@@ -239,3 +239,13 @@ PermissionError: [Errno 13] Permission denied:
 - 卸载：程序目录删除，`%LOCALAPPDATA%\Voice2JSON\models` 保留。
 - 注意：在 `Desktop\DSH\_voice2json` 项目目录内直接运行 Setup 会被当前开发沙箱拦截（exit 2）；
   复制到桌面/下载目录运行正常，普通用户场景不受影响。
+
+
+## 2026-12-01 00:15 · 第 8-9 轮：实时本地语音转写、全局热键输入与声学对话分人（2.1.0）
+
+**完成内容**
+
+- `live_audio.py`：基于 `PyAudioWPatch` 实现 Windows 麦克风、系统内录（WASAPI Loopback，含静音间隙零样本补偿防卡滞）及双向混录采集，统一输出 16kHz 单声道流。
+- `live_session.py`：双轨流式草稿实时预览（每 ~0.35s 刷新）+ Silero VAD 自然停顿断句 + CT-Transformer 中文标点精修；支持录音过程中无感原地改字、拆分、向上合并、全文查找替换及一键导出 WAV + JSON/TXT/SRT。
+- `win32_input.py` + `overlay.html`：原生 Win32 `RegisterHotKey` 全局快捷键（默认 `Alt+Q`），记忆原焦点窗口句柄，支持置顶悬浮框实时预览修改后按 `Enter` 直接 Unicode 注入上屏。
+- `speaker.py`：纯 NumPy 提取有声帧基频 $F_0$（自相关）、频谱质心、梅尔倒谱共振峰与语速节律，结合停顿轮换规律自动初筛 `A/B/C/D` 对话主体；前端支持段前优先推荐已填人名、`Shift` 连续多选批量指派同一人及 `A/B/C/D` 全局替换为真实人名（后续同声纹自动套用）。

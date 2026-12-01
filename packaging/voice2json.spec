@@ -10,7 +10,7 @@ ROOT = Path(SPECPATH).resolve().parent
 datas, binaries, hiddenimports = collect_all("sherpa_onnx")
 hiddenimports += collect_submodules("voice2json")
 
-for package in ("webview", "pythonnet", "clr_loader"):
+for package in ("pyaudiowpatch", "webview", "pythonnet", "clr_loader"):
     d, b, h = collect_all(package)
     datas += d
     binaries += b

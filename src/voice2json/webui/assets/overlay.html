@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>语记 · 实时语音输入</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --ink: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #6366f1;
+    --green: #10b981;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 13px;
+  }
+  .shell {
+    height: 100vh; display: flex; flex-direction: column;
+    border: 1.5px solid var(--border); border-radius: 14px;
+    padding: 10px 14px 11px; gap: 8px;
+    background: linear-gradient(180deg, #131c31 0%, #0f172a 100%);
+  }
+  .head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    cursor: move; user-select: none;
+  }
+  .status-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--green); flex: none;
+  }
+  .dot.rec {
+    background: var(--red);
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.24);
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.18); opacity: 0.72; }
+  }
+  .title-txt {
+    font-weight: 600; font-size: 12.5px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .target-badge {
+    font-size: 11px; color: var(--muted); background: rgba(255,255,255,0.06);
+    padding: 2px 8px; border-radius: 999px; max-width: 210px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .vu-wrap {
+    width: 72px; height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; flex: none;
+  }
+  .vu-bar {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #6366f1);
+    transition: width 0.09s linear;
+  }
+  .editor-box {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px;
+  }
+  textarea {
+    flex: 1; width: 100%; resize: none; border: 1px solid var(--border);
+    border-radius: 10px; background: #0b1221; color: var(--ink);
+    padding: 9px 11px; font-family: inherit; font-size: 14px; line-height: 1.55;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(99,102,241,0.25); }
+  .partial-line {
+    font-size: 12px; color: #a5b4fc; min-height: 18px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .quick-opts { display: flex; align-items: center; gap: 6px; }
+  select {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 7px; padding: 4px 7px; font-size: 11.5px; outline: none;
+  }
+  .btns { display: flex; align-items: center; gap: 6px; }
+  button {
+    border: 1px solid var(--border); background: var(--panel); color: var(--ink);
+    border-radius: 8px; padding: 5px 11px; font-size: 12px; cursor: pointer;
+    font-family: inherit;
+  }
+  button:hover { filter: brightness(1.12); }
+  button.primary {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed); border: none; font-weight: 600;
+  }
+  button.warn {
+    background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="head pywebview-drag-region">
+    <div class="status-left">
+      <i id="recDot" class="dot rec"></i>
+      <span id="stateTitle" class="title-txt">正在聆听…</span>
+      <span id="durTxt" style="color:#94a3b8;font-size:11.5px;">00:00</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <div class="vu-wrap"><div id="vuBar" class="vu-bar"></div></div>
+      <span id="targetBadge" class="target-badge" title="确认后将输入到该窗口">→ 原焦点窗口</span>
+    </div>
+  </div>
+
+  <div class="editor-box">
+    <textarea id="txtEditor" placeholder="说话内容将实时出现在这里，可随时手动修改；按 Enter 直接上屏，Shift+Enter 换行…"></textarea>
+    <div id="partialLine" class="partial-line"></div>
+  </div>
+
+  <div class="foot">
+    <div class="quick-opts">
+      <select id="srcSel" title="采集音源">
+        <option value="mic">🎤 麦克风</option>
+        <option value="loopback">🔊 系统内录</option>
+        <option value="both">🎧 麦+内录</option>
+      </select>
+      <select id="modeSel" title="停止录音后的动作">
+        <option value="edit_confirm">✏️ 预览可改后上屏</option>
+        <option value="direct">⚡ 说完立即直输</option>
+      </select>
+    </div>
+    <div class="btns">
+      <button id="toggleRecBtn" class="warn">停止录音</button>
+      <button id="copyBtn">复制</button>
+      <button id="cancelBtn">取消(Esc)</button>
+      <button id="commitBtn" class="primary">上屏输入(Enter)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const st = {
+  recording: false,
+  userTouched: false,
+  committedText: "",
+  hotkey: "Alt+Q",
+  polling: false,
+};
+
+async function callApi(fn, ...args) {
+  if (!window.pywebview || !window.pywebview.api) return null;
+  return await window.pywebview.api[fn](...args);
+}
+
+function fmtDur(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function setRecUI(rec) {
+  st.recording = rec;
+  $("recDot").className = "dot" + (rec ? " rec" : "");
+  $("stateTitle").textContent = rec ? `正在聆听（再按 ${st.hotkey} 完成）` : "已停止 · 可直接修改后按 Enter 上屏";
+  $("toggleRecBtn").textContent = rec ? "完成录音" : "继续补录";
+  $("toggleRecBtn").className = rec ? "warn" : "";
+  if (!rec) {
+    $("vuBar").style.width = "0%";
+    $("partialLine").textContent = "";
+    setTimeout(() => { $("txtEditor").focus(); }, 60);
+  }
+}
+
+function appendSegmentText(segText) {
+  if (!segText) return;
+  const box = $("txtEditor");
+  const cur = box.value.trim();
+  box.value = cur ? (cur + "\n" + segText) : segText;
+  box.scrollTop = box.scrollHeight;
+}
+
+function handleEv(e) {
+  switch (e.type) {
+    case "overlay_started":
+      st.userTouched = false;
+      st.hotkey = e.hotkey || st.hotkey;
+      $("txtEditor").value = "";
+      $("partialLine").textContent = "请开始说话…";
+      $("targetBadge").textContent = "→ " + (e.target_title || "原焦点窗口");
+      if (e.hotkey_mode) $("modeSel").value = e.hotkey_mode;
+      if (e.source) $("srcSel").value = e.source;
+      setRecUI(true);
+      break;
+    case "live_level":
+      if (st.recording) {
+        $("vuBar").style.width = Math.min(100, e.level || 0) + "%";
+        $("durTxt").textContent = fmtDur(e.duration_sec || 0);
+      }
+      break;
+    case "live_partial":
+      $("partialLine").textContent = e.text ? ("实时识别：" + e.text) : "";
+      break;
+    case "live_segment_added":
+      $("partialLine").textContent = "";
+      if (e.segment && e.segment.text) {
+        appendSegmentText(e.segment.text);
+      }
+      break;
+    case "overlay_ready_edit":
+      if (!st.userTouched && typeof e.text === "string" && e.text.trim()) {
+        $("txtEditor").value = e.text;
+      }
+      $("targetBadge").textContent = "→ " + (e.target_title || "原焦点窗口");
+      setRecUI(false);
+      break;
+    case "live_state":
+      if (e.status === "idle") setRecUI(false);
+      else if (e.status === "recording") setRecUI(true);
+      break;
+    case "overlay_error":
+      $("partialLine").textContent = "错误：" + (e.message || "");
+      setRecUI(false);
+      break;
+  }
+}
+
+$("txtEditor").addEventListener("input", () => { st.userTouched = true; });
+$("txtEditor").addEventListener("keydown", async (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey) {
+    ev.preventDefault();
+    await callApi("overlay_commit_text", $("txtEditor").value);
+  } else if (ev.key === "Escape") {
+    ev.preventDefault();
+    await callApi("overlay_cancel");
+  }
+});
+document.addEventListener("keydown", async (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    await callApi("overlay_cancel");
+  }
+});
+
+$("toggleRecBtn").onclick = async () => {
+  if (st.recording) {
+    await callApi("overlay_stop_recording");
+  } else {
+    setRecUI(true);
+    await callApi("overlay_continue_record", $("txtEditor").value);
+  }
+};
+$("commitBtn").onclick = async () => {
+  await callApi("overlay_commit_text", $("txtEditor").value);
+};
+$("copyBtn").onclick = async () => {
+  await callApi("copy_text", $("txtEditor").value);
+  $("partialLine").textContent = "✓ 已复制到剪贴板";
+};
+$("cancelBtn").onclick = async () => {
+  await callApi("overlay_cancel");
+};
+$("modeSel").onchange = () => callApi("overlay_set_mode", $("modeSel").value, $("srcSel").value);
+$("srcSel").onchange = () => callApi("overlay_set_mode", $("modeSel").value, $("srcSel").value);
+
+async function initOverlay() {
+  const data = await callApi("overlay_bootstrap");
+  if (data) {
+    st.hotkey = data.hotkey || "Alt+Q";
+    $("modeSel").value = data.hotkey_mode || "edit_confirm";
+    $("srcSel").value = data.hotkey_source || "mic";
+    $("targetBadge").textContent = "→ " + (data.target_title || "原焦点窗口");
+  }
+  setInterval(async () => {
+    if (st.polling) return;
+    st.polling = true;
+    try {
+      const evs = await callApi("poll_overlay");
+      if (Array.isArray(evs)) evs.forEach(handleEv);
+    } catch (_) {}
+    finally { st.polling = false; }
+  }, 140);
+}
+
+window.addEventListener("pywebviewready", initOverlay);
+window.addEventListener("DOMContentLoaded", () => setTimeout(() => {
+  if (window.pywebview && window.pywebview.api) initOverlay();
+}, 400));
+</script>
+</body>
+</html>

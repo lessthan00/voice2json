@@ -5,7 +5,7 @@
 
 !define APP_NAME "Voice2JSON"
 !define APP_TITLE "语记 Voice2JSON"
-!define APP_VERSION "1.3.4"
+!define APP_VERSION "2.1.0"
 !define APP_PUBLISHER "wsy"
 !define APP_EXE "Voice2JSON.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Voice2JSON"

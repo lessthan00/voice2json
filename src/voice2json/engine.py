@@ -1,9 +1,6 @@
 """sherpa-onnx 转写引擎：VAD 切句 → Paraformer/SenseVoice 识别 → 标点恢复。
 
-设计取舍：
-- 不做说话人分离（按需求），段落边界由 VAD 的自然停顿决定；
-- 纯 CPU onnxruntime，单文件 exe 可迁移；
-- 时间戳取 VAD 段的起点/终点，精度到 0.01s。
+同时为「文件离线批量转写」与「实时流式预览 + 断句精修」提供线程安全的底层推理池。
 """
 
 from __future__ import annotations
@@ -19,10 +16,11 @@ from typing import Callable
 import numpy as np
 import sherpa_onnx
 
-from .audio import AudioError, decode_to_wav, load_audio_16k, probe_duration
+from .audio import SAMPLE_RATE, AudioError, decode_to_wav, load_audio_16k, probe_duration
 from .models import MODELS, ModelSpec, ModelStore
+from .speaker import SpeakerTracker
 
-ProgressFn = Callable[[float, str], None]  # 0-100, 阶段描述
+ProgressFn = Callable[[float, str], None]
 
 
 class TranscriptionError(RuntimeError):
@@ -30,13 +28,13 @@ class TranscriptionError(RuntimeError):
 
 
 class ModelMissingError(TranscriptionError):
-    def __init__(self, model_key: str, missing: list[str]):
+    def __init__(self, model_key: str, missing: list[str]) -> None:
         self.model_key = model_key
         self.missing = missing
         super().__init__("模型文件缺失：" + "、".join(missing))
 
 
-class CancelledError(RuntimeError):
+class CancelledError(TranscriptionError):
     """用户取消。"""
 
 
@@ -45,6 +43,16 @@ class Segment:
     start: float
     end: float
     text: str
+    speaker: str = ""
+    speaker_cluster: str = ""
+
+
+def format_segment_line(speaker: str, text: str) -> str:
+    spk = (speaker or "").strip()
+    txt = (text or "").strip()
+    if not txt:
+        return ""
+    return f"{spk}：{txt}" if spk else txt
 
 
 @dataclass
@@ -56,11 +64,11 @@ class TranscriptionResult:
     model_title: str
     language: str = "zh"
     warnings: list[str] = field(default_factory=list)
-    sample_rate: int = 16000
+    sample_rate: int = SAMPLE_RATE
 
     @property
     def text(self) -> str:
-        return "\n".join(s.text for s in self.segments if s.text)
+        return "\n".join(format_segment_line(s.speaker, s.text) for s in self.segments if s.text)
 
     @property
     def character_count(self) -> int:
@@ -73,7 +81,7 @@ def _check_cancel(cancel: threading.Event | None) -> None:
 
 
 class Transcriber:
-    """一个模型实例可复用多次转写。"""
+    """单个模型实例，线程安全，可同时复用于文件转写、窗口实时转写与全局热键语音输入。"""
 
     def __init__(
         self,
@@ -85,198 +93,294 @@ class Transcriber:
         max_segment_sec: float = 20.0,
         min_silence_sec: float = 0.35,
         log: Callable[[str], None] | None = None,
-    ):
+    ) -> None:
         self.store = ModelStore(models_root)
         self.model_key = model_key or next(iter(MODELS))
         if self.model_key not in MODELS:
             raise TranscriptionError(f"未知模型: {self.model_key}")
         self.spec: ModelSpec = MODELS[self.model_key]
-        self.num_threads = num_threads or max(1, min(4, (os.cpu_count() or 4) // 2))
+        cpu = os.cpu_count() or 4
+        self.num_threads = num_threads if num_threads > 0 else max(1, min(4, cpu // 2))
         self.use_itn = use_itn
         self.enable_punct = enable_punct
         self.max_segment_sec = max_segment_sec
         self.min_silence_sec = min_silence_sec
         self.log = log or (lambda _msg: None)
 
-        self._recognizer = None
-        self._vad = None
-        self._punc = None
+        self._recognizer: sherpa_onnx.OfflineRecognizer | None = None
+        self._vad: sherpa_onnx.VoiceActivityDetector | None = None
+        self._punc: sherpa_onnx.OfflinePunctuation | None = None
         self._loaded = False
+        self._load_lock = threading.Lock()
+        self._decode_lock = threading.Lock()
 
-    # ---------- 加载 ----------
+    @property
+    def is_loaded(self) -> bool:
+        return self._loaded
+
     def load(self) -> None:
-        if self._loaded:
-            return
-        missing = self.store.missing(self.model_key, include_aux=False)
-        if self.enable_punct:
-            punc_dir = self.store.root / "punct"
-            need_punc = [punc_dir / "model.onnx", punc_dir / "tokens.json"]
-            missing += [p.name for p in need_punc if not p.is_file() or p.stat().st_size == 0]
-        vad_path = self.store.root / "silero_vad.onnx"
-        if not vad_path.is_file() or vad_path.stat().st_size == 0:
-            missing.append("silero_vad.onnx")
-        if missing:
-            raise ModelMissingError(self.model_key, missing)
+        with self._load_lock:
+            if self._loaded:
+                return
+            missing = self.store.missing(self.model_key, include_aux=self.enable_punct)
+            if missing:
+                raise ModelMissingError(self.model_key, missing)
 
-        self.log("加载 VAD 模型…")
-        self._vad = self._build_vad(vad_path)
-
-        self.log(f"加载识别模型 {self.spec.title}…")
-        model_path = self.store.model_path(self.model_key, "model.int8.onnx")
-        tokens_path = self.store.model_path(self.model_key, "tokens.txt")
-        if self.spec.kind == "paraformer":
-            self._recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(
-                paraformer=str(model_path),
-                tokens=str(tokens_path),
-                num_threads=self.num_threads,
-                sample_rate=16000,
-                feature_dim=80,
-                decoding_method="greedy_search",
-                debug=False,
-                provider="cpu",
+            vad_path = self.store.root / "silero_vad.onnx"
+            self.log("加载 VAD 模型…")
+            self._vad = self.create_vad(
+                min_silence_sec=self.min_silence_sec,
+                max_segment_sec=self.max_segment_sec,
+                vad_path=vad_path,
             )
-        elif self.spec.kind == "sense_voice":
-            try:
-                self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-                    model=str(model_path),
-                    tokens=str(tokens_path),
+
+            self.log(f"加载识别模型 {self.spec.title}…")
+            model_file = str(self.store.model_path(self.model_key, "model.int8.onnx"))
+            tokens_file = str(self.store.model_path(self.model_key, "tokens.txt"))
+
+            if self.spec.kind == "paraformer":
+                self._recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(
+                    paraformer=model_file,
+                    tokens=tokens_file,
                     num_threads=self.num_threads,
-                    use_itn=self.use_itn,
-                    language="auto",
+                    sample_rate=SAMPLE_RATE,
+                    feature_dim=80,
+                    decoding_method="greedy_search",
                     debug=False,
                     provider="cpu",
                 )
-            except TypeError:
-                self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-                    model=str(model_path),
-                    tokens=str(tokens_path),
-                    num_threads=self.num_threads,
-                    use_itn=self.use_itn,
-                    debug=False,
-                    provider="cpu",
-                )
-        else:
-            raise TranscriptionError(f"不支持的模型类型: {self.spec.kind}")
+            elif self.spec.kind == "sense_voice":
+                try:
+                    self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+                        model=model_file,
+                        tokens=tokens_file,
+                        num_threads=self.num_threads,
+                        use_itn=self.use_itn,
+                        language="auto",
+                        debug=False,
+                        provider="cpu",
+                    )
+                except TypeError:
+                    self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+                        model=model_file,
+                        tokens=tokens_file,
+                        num_threads=self.num_threads,
+                        use_itn=self.use_itn,
+                        debug=False,
+                        provider="cpu",
+                    )
+            else:
+                raise TranscriptionError(f"不支持的模型类型: {self.spec.kind}")
 
-        if self.enable_punct:
-            self.log("加载标点模型…")
-            config = sherpa_onnx.OfflinePunctuationConfig()
-            config.model.ct_transformer = str(self.store.root / "punct" / "model.onnx")
-            config.model.num_threads = max(1, min(2, self.num_threads))
-            config.model.debug = False
-            config.model.provider = "cpu"
-            self._punc = sherpa_onnx.OfflinePunctuation(config)
+            if self.enable_punct:
+                punct_onnx = self.store.root / "punct" / "model.onnx"
+                if punct_onnx.is_file() and punct_onnx.stat().st_size > 0:
+                    self.log("加载标点模型…")
+                    p_cfg = sherpa_onnx.OfflinePunctuationConfig()
+                    p_cfg.model.ct_transformer = str(punct_onnx)
+                    p_cfg.model.num_threads = max(1, min(2, self.num_threads))
+                    p_cfg.model.debug = False
+                    p_cfg.model.provider = "cpu"
+                    self._punc = sherpa_onnx.OfflinePunctuation(p_cfg)
 
-        self._loaded = True
-        self.log("模型加载完成。")
+            self._loaded = True
+            self.log("模型加载完成。")
 
-    def _build_vad(self, vad_path: Path):
-        config = sherpa_onnx.VadModelConfig()
-        config.silero_vad.model = str(vad_path)
-        config.silero_vad.threshold = 0.5
-        config.silero_vad.min_silence_duration = self.min_silence_sec
-        config.silero_vad.min_speech_duration = 0.12
-        config.silero_vad.max_speech_duration = self.max_segment_sec
-        config.sample_rate = 16000
-        config.num_threads = 1
-        config.provider = "cpu"
+    def create_vad(
+        self,
+        min_silence_sec: float | None = None,
+        max_segment_sec: float | None = None,
+        min_speech_sec: float = 0.12,
+        threshold: float = 0.45,
+        vad_path: Path | None = None,
+    ) -> sherpa_onnx.VoiceActivityDetector:
+        """创建独立的 Silero VAD 实例（实时录音会话拥有各自独立的 VAD 状态机）。"""
+        vpath = vad_path or (self.store.root / "silero_vad.onnx")
+        if not vpath.is_file():
+            raise ModelMissingError(self.model_key, ["silero_vad.onnx"])
+        cfg = sherpa_onnx.VadModelConfig()
+        cfg.silero_vad.model = str(vpath)
+        cfg.silero_vad.threshold = threshold
+        cfg.silero_vad.min_silence_duration = (
+            min_silence_sec if min_silence_sec is not None else self.min_silence_sec
+        )
+        cfg.silero_vad.min_speech_duration = min_speech_sec
+        cfg.silero_vad.max_speech_duration = (
+            max_segment_sec if max_segment_sec is not None else self.max_segment_sec
+        )
+        cfg.sample_rate = SAMPLE_RATE
+        cfg.num_threads = 1
+        cfg.provider = "cpu"
         try:
-            return sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=60)
+            return sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=60)
         except TypeError:
-            return sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=30)
+            return sherpa_onnx.VoiceActivityDetector(cfg, 30)
 
-    # ---------- 转写 ----------
-    def transcribe(self, path: str | Path, progress: ProgressFn | None = None,
-                   cancel: threading.Event | None = None) -> TranscriptionResult:
+    def decode_samples(
+        self,
+        audio: np.ndarray,
+        apply_punct: bool | None = None,
+        replacements: dict[str, str] | None = None,
+    ) -> str:
+        """线程安全解码一段 16kHz float32 单声道样本。实时草稿预览可传 apply_punct=False 提速。"""
         if not self._loaded:
             self.load()
-        path = Path(path)
-        self.log(f"处理文件：{path.name}")
+        assert self._recognizer is not None
+        if audio.size < int(SAMPLE_RATE * 0.08):
+            return ""
+        samples = np.asarray(audio, dtype=np.float32)
+        use_punct = self.enable_punct if apply_punct is None else (apply_punct and self.enable_punct)
+        with self._decode_lock:
+            stream = self._recognizer.create_stream()
+            stream.accept_waveform(SAMPLE_RATE, samples)
+            self._recognizer.decode_stream(stream)
+            text = (stream.result.text or "").strip()
+            if text and use_punct and self._punc is not None:
+                try:
+                    text = self._punc.add_punctuation(text).strip()
+                except Exception:
+                    pass
+        if text and replacements:
+            for wrong, right in replacements.items():
+                if wrong:
+                    text = text.replace(wrong, right)
+        return text
+
+    def _decode(self, audio: np.ndarray) -> str:
+        return self.decode_samples(audio, apply_punct=None)
+
+    def transcribe(
+        self,
+        path: str | Path,
+        progress: ProgressFn | None = None,
+        cancel: threading.Event | None = None,
+        replacements: dict[str, str] | None = None,
+    ) -> TranscriptionResult:
+        if not self._loaded:
+            self.load()
+        assert self._vad is not None
+
+        src = Path(path)
+        self.log(f"处理文件：{src.name}")
+        t0 = time.monotonic()
 
         def report(pct: float, stage: str) -> None:
             if progress:
                 progress(max(0.0, min(100.0, pct)), stage)
 
-        started = time.monotonic()
-        report(1.0, "读取音频")
         _check_cancel(cancel)
+        report(1.0, "读取音频")
+        probed = probe_duration(src) or 0.0
 
-        source_duration = probe_duration(path) or 0.0
-        with tempfile.TemporaryDirectory(prefix="v2j-", dir=None) as tmp:
-            wav_path = Path(tmp) / "audio16k.wav"
+        with tempfile.TemporaryDirectory(prefix="v2j-") as tmpdir:
+            wav_path = Path(tmpdir) / "audio16k.wav"
             report(3.0, "转换音频")
-            decode_to_wav(path, wav_path)
+            decode_to_wav(src, wav_path)
             _check_cancel(cancel)
-
             report(8.0, "分析音频")
             samples, duration = load_audio_16k(wav_path)
-            if duration <= 0:
-                raise TranscriptionError("音频时长为 0，无法转写")
-            if source_duration <= 0:
-                source_duration = duration
 
-            segments: list[Segment] = []
-            warnings: list[str] = []
-            self._vad.reset()
-            window = int(self._vad.config.silero_vad.window_size) or 512
-            total_samples = samples.size
-            last_report = 0.0
+        if duration <= 0 or samples.size == 0:
+            raise TranscriptionError("音频时长为 0，无法转写")
 
-            def drain() -> None:
-                while not self._vad.empty():
-                    _check_cancel(cancel)
-                    speech = self._vad.front
-                    start = float(speech.start) / 16000.0
-                    audio = np.asarray(speech.samples, dtype=np.float32)
-                    end = start + audio.size / 16000.0
-                    text = self._decode(audio)
-                    if text:
-                        segments.append(Segment(start=round(start, 2), end=round(end, 2), text=text))
-                    self._vad.pop()
+        total_dur = duration or probed
+        self._vad.reset()
+        window = int(self._vad.config.silero_vad.window_size) or 512
+        segments: list[Segment] = []
+        spk_tracker = SpeakerTracker(max_speakers=6)
 
-            for offset in range(0, total_samples, window):
+        def drain() -> None:
+            while not self._vad.empty():
                 _check_cancel(cancel)
-                self._vad.accept_waveform(samples[offset:offset + window])
-                drain()
-                processed = min(offset + window, total_samples)
-                pct = 8.0 + 82.0 * processed / max(total_samples, 1)
-                now = time.monotonic()
-                if now - last_report > 0.25:
-                    last_report = now
-                    report(pct, f"识别中 {processed / 16000:.0f}s / {duration:.0f}s")
+                seg = self._vad.front
+                start_sec = float(seg.start) / float(SAMPLE_RATE)
+                seg_samples = np.asarray(seg.samples, dtype=np.float32)
+                end_sec = start_sec + (float(seg_samples.size) / float(SAMPLE_RATE))
+                self._vad.pop()
+                text = self.decode_samples(seg_samples, replacements=replacements)
+                if text:
+                    cl_code, spk_name = spk_tracker.assign(seg_samples, start_sec, end_sec)
+                    segments.append(
+                        Segment(
+                            start=round(start_sec, 2),
+                            end=round(end_sec, 2),
+                            text=text,
+                            speaker=spk_name,
+                            speaker_cluster=cl_code,
+                        )
+                    )
 
-            self._vad.flush()
+        last_ui = 0.0
+        for offset in range(0, samples.size, window):
+            _check_cancel(cancel)
+            chunk = samples[offset : offset + window]
+            if chunk.size < window:
+                padded = np.zeros(window, dtype=np.float32)
+                padded[: chunk.size] = chunk
+                chunk = padded
+            self._vad.accept_waveform(chunk)
             drain()
 
+            now = time.monotonic()
+            if now - last_ui >= 0.25:
+                last_ui = now
+                cur_sec = float(offset) / float(SAMPLE_RATE)
+                pct = 8.0 + 82.0 * min(1.0, cur_sec / max(0.1, total_dur))
+                report(pct, f"识别中 {cur_sec:.0f}s / {total_dur:.0f}s")
+
+        self._vad.flush()
+        drain()
+
+        warnings: list[str] = []
         if not segments:
             warnings.append("没有检测到有效语音，可能是纯音乐、静音或音量过低。")
-        report(96.0, "整理结果")
-        elapsed = time.monotonic() - started
-        language = "zh"
-        if self.spec.kind == "sense_voice":
-            language = "auto"
-        report(100.0, "完成")
 
+        report(96.0, "整理结果")
+        elapsed = time.monotonic() - t0
+        lang = "auto" if self.spec.kind == "sense_voice" else "zh"
+        report(100.0, "完成")
         return TranscriptionResult(
             segments=segments,
-            duration_sec=round(source_duration or duration, 2),
+            duration_sec=round(total_dur, 2),
             elapsed_sec=round(elapsed, 2),
             model_key=self.model_key,
             model_title=self.spec.title,
-            language=language,
+            language=lang,
             warnings=warnings,
         )
 
-    def _decode(self, audio: np.ndarray) -> str:
-        stream = self._recognizer.create_stream()
-        stream.accept_waveform(16000, audio)
-        self._recognizer.decode_stream(stream)
-        text = (stream.result.text or "").strip()
-        if not text:
-            return ""
-        if self._punc is not None:
-            try:
-                text = self._punc.add_punctuation(text).strip() or text
-            except Exception:  # noqa: BLE001 - 标点失败不应中断转写
-                pass
-        return text
+
+class EngineCache:
+    """进程内引擎缓存，避免在实时录音、全局热键与文件转写之间重复加载 ONNX 模型。"""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._instance: Transcriber | None = None
+        self._signature: tuple | None = None
+
+    def get(
+        self,
+        model_key: str,
+        num_threads: int,
+        enable_punct: bool,
+        log: Callable[[str], None] | None = None,
+    ) -> Transcriber:
+        sig = (model_key, int(num_threads), bool(enable_punct))
+        with self._lock:
+            if self._instance is not None and self._signature == sig and self._instance.is_loaded:
+                if log:
+                    self._instance.log = log
+                return self._instance
+            inst = Transcriber(
+                model_key=model_key,
+                num_threads=num_threads,
+                enable_punct=enable_punct,
+                log=log,
+            )
+            inst.load()
+            self._instance = inst
+            self._signature = sig
+            return inst
+
+
+SHARED_ENGINE_CACHE = EngineCache()

@@ -17,7 +17,7 @@ Write-Host "==> Building installer (NSIS)..." -ForegroundColor Cyan
 & $Makensis /V2 (Join-Path $Root "installer\voice2json.nsi")
 if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
 
-$Setup = Join-Path $Root "dist\Voice2JSON-1.3.4-Setup.exe"
+$Setup = Join-Path $Root "dist\Voice2JSON-2.1.0-Setup.exe"
 if (-not (Test-Path $Setup)) { throw "Setup.exe not produced" }
 $SizeMb = (Get-Item $Setup).Length / 1MB
 Write-Host ("==> Done: {0} ({1:N1} MB)" -f $Setup, $SizeMb) -ForegroundColor Green

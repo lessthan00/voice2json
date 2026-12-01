@@ -24,6 +24,8 @@
           "id": { "type": "integer", "minimum": 1 },
           "start": { "type": "number", "minimum": 0 },
           "end": { "type": "number", "minimum": 0 },
+          "speaker": { "type": "string" },
+          "speaker_cluster": { "type": "string" },
           "text": { "type": "string" }
         },
         "additionalProperties": false
@@ -53,7 +55,7 @@
             "vad": { "type": "string" },
             "asr": { "type": "string" },
             "punctuation": { "type": "boolean" },
-            "diarization": { "const": false }
+            "diarization": { "type": "boolean" }
           }
         }
       }

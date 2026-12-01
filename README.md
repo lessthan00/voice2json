@@ -1,168 +1,43 @@
-# 语记 Voice2JSON
+# 语记 Voice2JSON 2.0
 
-> 本地离线的中文语音转文字软件：WebView2 界面，把录音/视频转成 **AI 友好的 JSON**。
-> 不联云、不上传、不做说话人分离；Windows 11 双击即用，可打包迁移。
+> 本地离线的中文实时语音转文字 + 全局快捷键语音输入 + 音视频文件批量转写软件。
+> WebView2 现代界面，全程本地 CPU 推理（sherpa-onnx + Paraformer-large），不联云、不上传隐私数据，支持**边录边改交互精修**并导出 **AI 友好的标准 JSON / TXT / SRT / WAV**。
 
-![界面截图](docs/screens/home.png)
+## 2.0 核心升级特性
 
-## 特性
-
-- **本地离线**：sherpa-onnx + Paraformer-large，纯 CPU，不依赖显卡/CUDA。
-- **WebView2 界面**：HTML/CSS/JS，现代轻量；安装包仅 **约 88MB（zip 35MB）**。
-- **AI 友好 JSON**：稳定的 `schema` / `text` / `segments` / `stats`，段落带秒级时间戳。
-- **中文标点**：Silero VAD 切句 + CT-Transformer 标点恢复。
-- **按需下载**：模型（约 540MB）与 FFmpeg（约 37MB）首次使用时下载，支持国内/海外多源。
-- **批量/拖拽**：mp3、m4a、wav、flac、mp4、mov 等；**自动按音频时长从短到长处理**；可同时导出 JSON/TXT/SRT。
-- **可迁移**：PyInstaller 免安装目录，复制到另一台 Win11 即可运行。
+1. **🎙️ 窗口内实时语音转写（麦克风 / 电脑系统内录 / 双向混录）**
+   - **三种采集源自由切换**：
+     - `🎤 麦克风`：直接口述速记、接待纪要、思路整理。
+     - `🔊 电脑系统内录（WASAPI Loopback）`：无需安装虚拟声卡，直接抓取电脑正在播放的线上会议、网课、视频声音并实时转成中文。
+     - `🎧 麦克风 + 系统内录双录`：同时录制自己说话与对方播放声音，适合线上开庭/远程会议双向纪要。
+   - **流式实时显示 + 自动断句标点**：说话过程中每 ~0.35 秒实时刷新流式识别草稿，自然停顿自动由 Silero VAD 切句并经 CT-Transformer 补全中文标点，也可随时点「↵ 立即断句」。
+2. **✏️ 实时可修改交互（边录边改不丢焦点）**
+   - 录音仍在继续时，已落定的任意句子均可**直接点击原地修改文字、按光标位置拆分段落、向上合并段落、插入备注段或删除口误**，增量 DOM 机制确保中文输入法拼音候选与光标绝不被新识别出的句子打断。
+   - 支持**「分段交互校对」⇄「全文自由编辑」**双视图切换，内置**全文查找替换**与**个人专属术语/同音字自动纠错词表**（如 `建工合同=建设工程施工合同`）。
+   - 一键复制全文，或一键保存原始 16kHz `.wav` 录音 + 标准 `.json` / `.txt` / `.srt`。
+3. **⌨️ 全局快捷键随处语音输入（悬浮预览可改后上屏）**
+   - 默认热键 `Alt+Q`（支持自定义录制或切换 `F8`、`Alt+Space`、`Ctrl+Shift+Space` 等）。
+   - 在 Word、WPS、微信、浏览器等任意窗口按下热键即刻开始录音并弹出置顶悬浮窗：
+     - **预览可改后上屏模式（默认）**：实时看到转写文字，再按热键停止录音后可直接在悬浮框修改错别字（或点「继续补录」），按 `Enter` 立即精准输入到原窗口光标处（`Esc` 取消）。
+     - **极速直输模式**：说完再按热键直接上屏输入。
+4. **📁 音视频文件批量转写（完整保留 + 结果可视化精修）**
+   - 支持拖拽 mp3、m4a、wav、flac、mp4、mov 等文件或文件夹，自动按时长从短到长排队转写，只读目录自动回退保护；转写完成后点击 `↗` 可直接在界面精修段落并同步回写 JSON/TXT/SRT。
 
 ## 快速开始
 
-### 安装包（推荐）
+1. 双击运行 `D:\自动化\Voice2JSON\Voice2JSON.exe`（请保留同目录 `Voice2JSON.exe.config`）。
+2. 首次使用若尚未下载离线模型（约 540MB，含 Paraformer-large + 中文标点 + VAD），点击提示框「开始下载」（国内 `hf-mirror` 多线程高速下载，下载一次后永久离线可用）。
+3. 顶部切换「🎙️ 实时语音转写」、「📁 文件批量转写」或「⌨️ 全局热键与词库」即可使用。
 
-双击 `Voice2JSON-1.3.4-Setup.exe`：
+## 源码开发与重新打包
 
-- 按当前用户安装，**不需要管理员权限**，默认目录 `%LOCALAPPDATA%\Programs\Voice2JSON`
-- 自动创建开始菜单/桌面快捷方式，带卸载程序
-- 卸载时保留模型、设置和下载缓存（`%LOCALAPPDATA%\Voice2JSON`）
-- 若双击无反应，先把 Setup.exe 复制到桌面或下载目录再运行（避免受管/沙箱目录限制）
+完整工程源码位于 `D:\自动化\Voice2JSON_src`：
 
-### 绿色 zip 包
-
-1. 解压 `Voice2JSON-1.3.4-win64.zip`，双击 `Voice2JSON.exe`。
-2. 首次使用会提示下载模型（约 540MB）和 FFmpeg（约 37MB），点“开始下载”等待完成。
-3. 把音视频拖进窗口 → 选输出格式 → 开始转写。
-   若源目录不可写，程序会自动改存到 `%LOCALAPPDATA%\Voice2JSON\outputs` 并提示。
-4. 完成后点文件右侧的 ↗ 查看 JSON，或直接打开输出目录。
-
-系统要求：Windows 10/11 x64、Microsoft Edge WebView2 Runtime（Win11 自带）。
-程序首次运行会写 `%LOCALAPPDATA%\Voice2JSON`（模型、设置、下载缓存）。
-
-### 源码运行
-
-```bat
-uv venv --python 3.12 .venv
-uv pip install --python .venv\Scripts\python.exe -e .
-.venv\Scripts\python.exe -m voice2json.webui.app
-```
-
-## 命令行
-
-```bat
-voice2json transcribe 会议.m4a
-voice2json transcribe D:\录音 -o D:\结果 -f json,txt,srt
-voice2json doctor
-```
-
-打包后的 exe 同样支持（自动附加控制台）：
-
-```bat
-Voice2JSON.exe doctor
-Voice2JSON.exe transcribe 会议.m4a -o 结果
-```
-
-退出码：`0` 成功，`1` 部分失败，`2` 模型缺失，`130` 取消。
-
-## JSON 输出
-
-默认与源文件同目录（可在界面里改）；文件名与输入同名。
-
-```json
-{
-  "schema": "voice2json.transcript",
-  "schema_version": "1.0",
-  "created_at": "2026-11-30T21:14:19+08:00",
-  "language": "zh",
-  "text": "对我做了介绍啊，那么我想说的是呢。\n大家如果对我的研究感兴趣呢。",
-  "segments": [
-    { "id": 1, "start": 0.3, "end": 2.91, "text": "对我做了介绍啊，那么我想说的是呢。" },
-    { "id": 2, "start": 3.27, "end": 4.99, "text": "大家如果对我的研究感兴趣呢。" }
-  ],
-  "source": { "file_name": "zh.wav", "duration_sec": 5.61, "...": "..." },
-  "generator": { "engine": "sherpa-onnx 2.0.1", "model": "paraformer-zh", "...": "..." },
-  "stats": { "segment_count": 2, "character_count": 31, "duration_sec": 5.61,
-             "processing_sec": 0.9, "realtime_factor": 0.16 }
-}
-```
-
-- 时间单位统一为秒（float），`segments` 按 VAD 自然停顿切分。
-- `text` 是按段拼接的全文，适合直接喂给大模型。
-- 顶层字段只增不改；机读 Schema：[schema/voice2json.schema.json](schema/voice2json.schema.json)，
-  完整示例：[docs/examples/transcript.json](docs/examples/transcript.json)。
-
-## 下载源（国内 + 海外）
-
-| 内容 | 顺序 |
-|---|---|
-| FFmpeg | 清华 PyPI → 阿里云 PyPI → 中科大 PyPI → PyPI 官方 → 固定 URL 兜底 |
-| 模型 | hf-mirror.com（国内） → huggingface.co（海外） |
-
-FFmpeg 通过 `imageio-ffmpeg` 轮子获取（单文件 exe），不依赖 GitHub。
-下载支持 8 线程分块、失败自动切换下一个源。也可设置系统代理（`HTTPS_PROXY`）。
-
-## 模型
-
-| 模型 | 体积 | 特点 |
-|---|---|---|
-| `paraformer-zh`（默认） | 243MB | 中文精度高、速度快 |
-| `sense-voice-small` | 234MB | 中英日韩粤，速度更快 |
-
-配套 Silero VAD + 中英标点模型（约 294MB），合计首次下载约 540MB。
-
-## 打包
-
-```bat
+```powershell
+cd D:\自动化\Voice2JSON_src
+.\.venv\Scripts\python.exe -m pytest
 powershell -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 ```
-
-产物：`dist\Voice2JSON\`（约 88MB）、`dist\Voice2JSON-1.3.4-win64.zip`（约 35MB）、
-`dist\Voice2JSON-1.3.4-Setup.exe`（约 24MB）。
-
-安装包用 NSIS 生成：`scripts\build_installer.bat`（需先运行 `build_exe`）。
-发布包内**不含** FFmpeg 和模型，首次使用按需下载；也可离线复制（见迁移文档）。
-
-`packaging\Voice2JSON.exe.config` 会随包发布，用于允许 .NET 从云端/受保护路径加载
-`Python.Runtime.dll`（WebView2 桥接依赖），请勿删除。
-
-## 目录结构
-
-```
-voice2json/
-├─ src/voice2json/
-│  ├─ engine.py          # VAD + ASR + 标点
-│  ├─ document.py        # JSON / SRT / TXT
-│  ├─ models.py          # 模型清单与下载
-│  ├─ ffmpeg_setup.py    # FFmpeg 多源按需下载
-│  ├─ download.py        # 分块下载
-│  ├─ cli.py
-│  └─ webui/             # WebView2 界面（pywebview + HTML/CSS/JS）
-├─ packaging/            # entry / spec / exe.config / 版本信息
-├─ scripts/build_exe.ps1
-├─ tests/
-├─ docs/                 # 开发日志、架构、迁移、发布说明
-└─ models/               # 本地模型（不入库）
-```
-
-## 开发
-
-```bat
-.venv\Scripts\python.exe -m pytest
-.venv\Scripts\python.exe -m pytest -m integration
-```
-
-开发过程见 [docs/DEVLOG.md](docs/DEVLOG.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
-
-## 输出目录说明
-
-默认写回源文件所在目录。若该目录只读（例如只读共享盘、受控目录），程序会先探测，
-自动回退到 `%LOCALAPPDATA%\Voice2JSON\outputs` 或临时目录，并在日志/提示中显示实际路径，
-不会让整批转写失败。也可以在界面里手动选择一个可写目录。
-
-## 已知限制
-
-- 只做文件转写，不含麦克风实时录音。
-- 按需求不做说话人分离。
-- 仅 CPU 推理；长录音建议 8GB 内存以上。
-- 需要 WebView2 Runtime（Win11 自带；Win10 可安装 Evergreen Runtime）。
 
 ## License
 
